@@ -1,0 +1,677 @@
+/* global process */
+// controllers/productoController.js
+const productoService = require('../services/productoService');
+const FacturaProducto = require('../models/factura_producto');
+const Entrada = require('../models/entrada');
+const Salida = require('../models/salida');
+const sequelize = require('../helpers/database');
+const fs = require('fs');
+const path = require('path');
+const { Buffer } = require('buffer');
+const Producto = require('../models/producto');
+
+// Directorio donde se almacenarán las imágenes (raíz del proyecto)
+const fotoDir = path.join(process.cwd(), 'fotoProducto');
+
+// Asegurarse de que exista la carpeta fotoProducto
+try {
+  if (!fs.existsSync(fotoDir)) {
+    fs.mkdirSync(fotoDir, { recursive: true });
+  }
+} catch (err) {
+  console.error('Error al crear carpeta fotoProducto:', err);
+}
+
+/**
+ * Obtener todos los productos
+ */
+const getProductos = async (req, res) => {
+    try {
+        // Obtener los productos desde el servicio
+        const productos = await productoService.getAllProductos();
+
+        // Verificar si hay productos
+        if (!productos || productos.length === 0) {
+            return res.status(200).json([]); // Retornar un array vacío si no hay productos
+        }
+
+        return res.status(200).json(productos); // Retornar la lista de productos
+    } catch (error) {
+        console.error("Error al obtener los productos:", error);
+        return res.status(500).json({ errors: ["Error al obtener los productos"] });
+    }
+};
+
+/**
+ * Obtener un producto por ID
+ */
+const getProductoById = async (req, res) => {
+    const { id } = req.params; // Obtener el ID del producto desde los parámetros
+    try {
+        const producto = await productoService.getProductoById(id);
+
+        // Verificar si el producto fue encontrado
+        if (!producto) {
+            return res.status(404).json({ errors: ["Producto no encontrado"] });
+        }
+
+        return res.status(200).json(producto); // Retornar el producto encontrado
+    } catch (error) {
+        console.error("Error al obtener el producto:", error);
+        return res.status(500).json({ errors: ["Error al obtener el producto"] });
+    }
+};
+
+/**
+ * Crear un nuevo producto
+ */
+const createProducto = async (req, res) => {
+  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia } = req.body;
+  const errors = [];
+
+  // Validar campos requeridos
+  if (!codigo || !nombre || precio === undefined || costo === undefined || precio_usd === undefined || costo_usd === undefined || !unidadMedida || !tipoProducto) {
+    errors.push("Los campos obligatorios son: codigo, nombre, precio, costo, precio_usd, costo_usd, unidadMedida, tipoProducto");
+  }
+
+  // Validar formato del código
+  if (codigo) {
+    if (codigo.length < 2 || codigo.length > 20) {
+      errors.push("El código debe tener entre 2 y 20 caracteres");
+    }
+    if (!/^[A-Za-z0-9_-]+$/.test(codigo)) {
+      errors.push("El código solo puede contener letras, números, guiones y guiones bajos");
+    }
+  }
+
+  // Validar formato del nombre
+  if (nombre) {
+    if (nombre.length < 2 || nombre.length > 100) {
+      errors.push("El nombre debe tener entre 2 y 100 caracteres");
+    }
+    if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9\s\-_.,()]+$/.test(nombre)) {
+      errors.push("El nombre contiene caracteres no válidos");
+    }
+  }
+
+  // Validar precio
+  if (precio !== undefined) {
+    if (typeof precio !== 'number' && typeof precio !== 'string') {
+      errors.push("El precio debe ser un número");
+    } else {
+      const precioNum = parseFloat(precio);
+      if (isNaN(precioNum)) {
+        errors.push("El precio debe ser un número válido");
+      } else if (precioNum < 0) {
+        errors.push("El precio no puede ser negativo");
+      }
+    }
+  }
+
+  // Validar precio_usd
+  if (precio_usd !== undefined) {
+    if (typeof precio_usd !== 'number' && typeof precio_usd !== 'string') {
+      errors.push("El precio_usd debe ser un número");
+    } else {
+      const precioUsdNum = parseFloat(precio_usd);
+      if (isNaN(precioUsdNum)) {
+        errors.push("El precio_usd debe ser un número válido");
+      } else if (precioUsdNum < 0) {
+        errors.push("El precio_usd no puede ser negativo");
+      }
+    }
+  }
+
+  // Validar precio_inspectores_cup
+  if (precio_inspectores_cup !== undefined) {
+    if (typeof precio_inspectores_cup !== 'number' && typeof precio_inspectores_cup !== 'string') {
+      errors.push("El precio_inspectores_cup debe ser un número");
+    } else {
+      const precioInspectoresNum = parseFloat(precio_inspectores_cup);
+      if (isNaN(precioInspectoresNum)) {
+        errors.push("El precio_inspectores_cup debe ser un número válido");
+      } else if (precioInspectoresNum < 0) {
+        errors.push("El precio_inspectores_cup no puede ser negativo");
+      }
+    }
+  }
+
+  // Validar costo
+  if (costo !== undefined) {
+    if (typeof costo !== 'number' && typeof costo !== 'string') {
+      errors.push("El costo debe ser un número");
+    } else {
+      const costoNum = parseFloat(costo);
+      if (isNaN(costoNum)) {
+        errors.push("El costo debe ser un número válido");
+      } else if (costoNum < 0) {
+        errors.push("El costo no puede ser negativo");
+      }
+    }
+  }
+
+  // Validar costo_usd
+  if (costo_usd !== undefined) {
+    if (typeof costo_usd !== 'number' && typeof costo_usd !== 'string') {
+      errors.push("El costo_usd debe ser un número");
+    } else {
+      const costoUsdNum = parseFloat(costo_usd);
+      if (isNaN(costoUsdNum)) {
+        errors.push("El costo_usd debe ser un número válido");
+      } else if (costoUsdNum < 0) {
+        errors.push("El costo_usd no puede ser negativo");
+      }
+    }
+  }
+
+  // Validar unidadMedida
+  if (unidadMedida) {
+    if (unidadMedida.length < 1 || unidadMedida.length > 50) {
+      errors.push("La unidad de medida debe tener entre 1 y 50 caracteres");
+    }
+    if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9\s\-_.,()/]+$/.test(unidadMedida)) {
+      errors.push("La unidad de medida contiene caracteres no válidos");
+    }
+  }
+
+  // Validar nota (opcional)
+  if (nota && nota.length > 500) {
+    errors.push("La nota no puede tener más de 500 caracteres");
+  }
+
+  // Validar tipoProducto
+  if (tipoProducto) {
+    if (tipoProducto.length < 1 || tipoProducto.length > 100) {
+      errors.push("El tipo de producto debe tener entre 1 y 100 caracteres");
+    }
+    if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9\s\-_.,()]+$/.test(tipoProducto)) {
+      errors.push("El tipo de producto contiene caracteres no válidos");
+    }
+  }
+
+  // Validar cantidadExistencia (opcional, pero si se proporciona, validar)
+  if (cantidadExistencia !== undefined) {
+    if (typeof cantidadExistencia !== 'number' && typeof cantidadExistencia !== 'string') {
+      errors.push("La cantidad de existencia debe ser un número");
+    } else {
+      const cantidadNum = parseFloat(cantidadExistencia);
+      if (isNaN(cantidadNum)) {
+        errors.push("La cantidad de existencia debe ser un número válido");
+      } else if (cantidadNum < 0) {
+        errors.push("La cantidad de existencia no puede ser negativa");
+      }
+    }
+  }
+
+  // Si hay errores de validación, retornarlos todos juntos
+  if (errors.length > 0) {
+    return res.status(400).json({
+      errors: errors
+    });
+  }
+
+  // Verificar si el código ya existe
+  try {
+    const productoExists = await productoService.productoExists(codigo);
+    if (productoExists) {
+      return res.status(400).json({
+        errors: [`Ya existe un producto con el código: ${codigo}`]
+      });
+    }
+  } catch (error) {
+    console.error("Error al verificar el código del producto:", error);
+    return res.status(500).json({
+      errors: ["Error al crear el producto"]
+    });
+  }
+
+  const productoData = {
+    codigo,
+    nombre,
+    precio: parseFloat(precio),
+    precio_usd: parseFloat(precio_usd),
+    precio_inspectores_cup: parseFloat(precio_inspectores_cup) || 0.00,
+    costo: parseFloat(costo),
+    costo_usd: parseFloat(costo_usd),
+    nota: nota || null,
+    unidadMedida,
+    tipoProducto,
+    cantidadExistencia: 0.00 // Siempre 0.00 al crear, ignorar si se proporciona
+  };
+  // Crear producto dentro de una transacción: crear registro DB, luego guardar imagen (si viene)
+  const fotoBase64 = req.body.foto; // opcional
+  let createdProducto = null;
+  let savedFilePath = null;
+
+  const t = await sequelize.transaction();
+  try {
+    createdProducto = await Producto.create(productoData, { transaction: t });
+
+    if (fotoBase64) {
+      const match = fotoBase64.match(/^data:(image\/[a-zA-Z0-9+.\-]+);base64,(.+)$/);
+      if (!match) throw new Error('Formato de imagen inválido. Debe ser data URI (data:image/xx;base64,...)');
+      const mime = match[1];
+      const b64data = match[2];
+      let ext = mime.split('/')[1] || 'png';
+      if (ext === 'jpeg') ext = 'jpg';
+
+      const filename = `${createdProducto.id_producto}.${ext}`;
+      savedFilePath = path.join(fotoDir, filename);
+
+      fs.writeFileSync(savedFilePath, Buffer.from(b64data, 'base64'));
+
+      // Guardar ruta pública en DB
+      createdProducto.foto = `/fotoProducto/${filename}`;
+      await createdProducto.save({ transaction: t });
+    }
+
+    await t.commit();
+
+    return res.status(201).json({
+      data: {
+        id_producto: createdProducto.id_producto,
+        codigo: createdProducto.codigo,
+        nombre: createdProducto.nombre,
+        precio: createdProducto.precio,
+        precio_usd: createdProducto.precio_usd,
+        precio_inspectores_cup: createdProducto.precio_inspectores_cup,
+        costo: createdProducto.costo,
+        costo_usd: createdProducto.costo_usd,
+        nota: createdProducto.nota,
+        unidadMedida: createdProducto.unidadMedida,
+        tipoProducto: createdProducto.tipoProducto,
+        cantidadExistencia: createdProducto.cantidadExistencia,
+        foto: createdProducto.foto || null
+      }
+    });
+  } catch (error) {
+    await t.rollback();
+    // Si se creó un archivo, eliminarlo
+    try {
+      if (savedFilePath && fs.existsSync(savedFilePath)) fs.unlinkSync(savedFilePath);
+    } catch (e) {
+      console.error('Error al eliminar archivo tras rollback:', e);
+    }
+    console.error("Error al crear el producto:", error);
+    return res.status(500).json({
+      errors: ["Error al crear el producto"]
+    });
+  }
+};
+
+/**
+ * Actualizar un producto
+ */
+const updateProducto = async (req, res) => {
+    const { id } = req.params;
+    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto } = req.body;
+    const errors = [];
+
+    // Validar que se proporcione al menos un campo para actualizar (cantidadExistencia se ignora)
+    if (!codigo && !nombre && precio === undefined && costo === undefined && precio_inspectores_cup === undefined && !nota && !unidadMedida && !tipoProducto) {
+      return res.status(400).json({
+        errors: ["Se debe proporcionar al menos un campo para actualizar: codigo, nombre, precio, costo, nota, unidadMedida o tipoProducto"]
+      });
+    }
+
+    // Validar formato del código si se proporciona
+    if (codigo) {
+      if (codigo.length < 2 || codigo.length > 20) {
+        errors.push("El código debe tener entre 2 y 20 caracteres");
+      }
+      if (!/^[A-Za-z0-9_-]+$/.test(codigo)) {
+        errors.push("El código solo puede contener letras, números, guiones y guiones bajos");
+      }
+    }
+
+    // Validar formato del nombre si se proporciona
+    if (nombre) {
+      if (nombre.length < 2 || nombre.length > 100) {
+        errors.push("El nombre debe tener entre 2 y 100 caracteres");
+      }
+      if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9\s\-_.,()]+$/.test(nombre)) {
+        errors.push("El nombre contiene caracteres no válidos");
+      }
+    }
+
+    // Validar precio si se proporciona
+    if (precio !== undefined) {
+      if (typeof precio !== 'number' && typeof precio !== 'string') {
+        errors.push("El precio debe ser un número");
+      } else {
+        const precioNum = parseFloat(precio);
+        if (isNaN(precioNum)) {
+          errors.push("El precio debe ser un número válido");
+        } else if (precioNum < 0) {
+          errors.push("El precio no puede ser negativo");
+        }
+      }
+    }
+
+    // Validar precio_usd si se proporciona
+    if (precio_usd !== undefined) {
+      if (typeof precio_usd !== 'number' && typeof precio_usd !== 'string') {
+        errors.push("El precio_usd debe ser un número");
+      } else {
+        const precioUsdNum = parseFloat(precio_usd);
+        if (isNaN(precioUsdNum)) {
+          errors.push("El precio_usd debe ser un número válido");
+        } else if (precioUsdNum < 0) {
+          errors.push("El precio_usd no puede ser negativo");
+        }
+      }
+    }
+
+    // Validar costo si se proporciona
+    if (costo !== undefined) {
+      if (typeof costo !== 'number' && typeof costo !== 'string') {
+        errors.push("El costo debe ser un número");
+      } else {
+        const costoNum = parseFloat(costo);
+        if (isNaN(costoNum)) {
+          errors.push("El costo debe ser un número válido");
+        } else if (costoNum < 0) {
+          errors.push("El costo no puede ser negativo");
+        }
+      }
+    }
+
+    // Validar costo_usd si se proporciona
+    if (costo_usd !== undefined) {
+      if (typeof costo_usd !== 'number' && typeof costo_usd !== 'string') {
+        errors.push("El costo_usd debe ser un número");
+      } else {
+        const costoUsdNum = parseFloat(costo_usd);
+        if (isNaN(costoUsdNum)) {
+          errors.push("El costo_usd debe ser un número válido");
+        } else if (costoUsdNum < 0) {
+          errors.push("El costo_usd no puede ser negativo");
+        }
+      }
+    }
+
+    // Validar precio_inspectores_cup si se proporciona
+    if (precio_inspectores_cup !== undefined) {
+      if (typeof precio_inspectores_cup !== 'number' && typeof precio_inspectores_cup !== 'string') {
+        errors.push("El precio_inspectores_cup debe ser un número");
+      } else {
+        const precioInspectoresNum = parseFloat(precio_inspectores_cup);
+        if (isNaN(precioInspectoresNum)) {
+          errors.push("El precio_inspectores_cup debe ser un número válido");
+        } else if (precioInspectoresNum < 0) {
+          errors.push("El precio_inspectores_cup no puede ser negativo");
+        }
+      }
+    }
+
+    // Validar nota si se proporciona
+    if (nota && nota.length > 500) {
+      errors.push("La nota no puede tener más de 500 caracteres");
+    }
+
+    // Validar unidadMedida si se proporciona
+    if (unidadMedida !== undefined) {
+      if (unidadMedida.length < 1 || unidadMedida.length > 50) {
+        errors.push("La unidad de medida debe tener entre 1 y 50 caracteres");
+      }
+      if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9\s\-_.,()/]+$/.test(unidadMedida)) {
+        errors.push("La unidad de medida contiene caracteres no válidos");
+      }
+    }
+
+    // Validar tipoProducto si se proporciona
+    if (tipoProducto) {
+      if (tipoProducto.length < 1 || tipoProducto.length > 100) {
+        errors.push("El tipo de producto debe tener entre 1 y 100 caracteres");
+      }
+      if (!/^[a-zA-ZáéíóúÁÉÍÓÚñÑ0-9\s\-_.,()]+$/.test(tipoProducto)) {
+        errors.push("El tipo de producto contiene caracteres no válidos");
+      }
+    }
+
+    // Si hay errores de validación, retornarlos todos juntos
+    if (errors.length > 0) {
+      return res.status(400).json({
+        errors: errors
+      });
+    }
+    
+    try {
+      // Verificar si el producto existe
+      const producto = await productoService.getProductoById(id);
+      if (!producto) {
+        return res.status(404).json({ errors: ["Producto no encontrado"] });
+      }
+  
+      // Preparar los datos para la actualización
+      const updatedProductoData = {};
+  
+      // Actualizar cada campo solo si se proporciona
+      if (codigo) {
+        // Verificar si el nuevo código ya existe (excepto para el mismo producto)
+        const productoExists = await productoService.productoExists(codigo);
+        if (productoExists && producto.codigo !== codigo) {
+          return res.status(400).json({
+            errors: [`Ya existe un producto con el código: ${codigo}`]
+          });
+        }
+        updatedProductoData.codigo = codigo;
+      }
+  
+      if (nombre) {
+        updatedProductoData.nombre = nombre;
+      }
+  
+      if (precio !== undefined) {
+        updatedProductoData.precio = parseFloat(precio);
+      }
+
+      if (precio_inspectores_cup !== undefined) {
+        updatedProductoData.precio_inspectores_cup = parseFloat(precio_inspectores_cup);
+      }
+
+      if (precio_usd !== undefined) {
+        updatedProductoData.precio_usd = parseFloat(precio_usd);
+      }
+
+      if (costo !== undefined) {
+        updatedProductoData.costo = parseFloat(costo);
+      }
+
+      if (costo_usd !== undefined) {
+        updatedProductoData.costo_usd = parseFloat(costo_usd);
+      }
+  
+      if (nota !== undefined) {
+        updatedProductoData.nota = nota;
+      }
+
+      if (unidadMedida !== undefined) {
+        updatedProductoData.unidadMedida = unidadMedida;
+      }
+
+      if (tipoProducto !== undefined) {
+        updatedProductoData.tipoProducto = tipoProducto;
+      }
+
+      // Manejar foto si viene en el body (formato base64 data URI)
+      if (req.body.foto) {
+        const fotoBase64 = req.body.foto;
+        const match = fotoBase64.match(/^data:(image\/[a-zA-Z0-9+.\-]+);base64,(.+)$/);
+        if (!match) {
+          return res.status(400).json({ errors: ["Formato de imagen inválido. Debe ser data URI (data:image/xx;base64,...) "] });
+        }
+        const mime = match[1];
+        const b64data = match[2];
+        let ext = mime.split('/')[1] || 'png';
+        if (ext === 'jpeg') ext = 'jpg';
+
+        // Eliminar foto previa si existía
+        if (producto.foto) {
+          try {
+            const previousFilename = path.basename(producto.foto);
+            const previousPath = path.join(fotoDir, previousFilename);
+            if (fs.existsSync(previousPath)) fs.unlinkSync(previousPath);
+          } catch (e) {
+            console.error('Error eliminando foto previa:', e);
+          }
+        }
+
+        const filename = `${producto.id_producto}.${ext}`;
+        const savedFilePath = path.join(fotoDir, filename);
+        try {
+          fs.writeFileSync(savedFilePath, Buffer.from(b64data, 'base64'));
+          updatedProductoData.foto = `/fotoProducto/${filename}`;
+        } catch (e) {
+          console.error('Error guardando nueva foto:', e);
+          return res.status(500).json({ errors: ["Error al guardar la imagen"] });
+        }
+      }
+
+      // Actualizar el producto
+      const updatedProducto = await productoService.updateProducto(id, updatedProductoData);
+      if (!updatedProducto) {
+        return res.status(500).json({ errors: ["No se pudo actualizar el producto"] });
+      }
+
+      // Obtener el producto actualizado
+      const updatedProduct = await productoService.getProductoById(id);
+      return res.status(200).json(updatedProduct);
+    } catch (error) {
+      console.error("Error al actualizar el producto:", error);
+      return res.status(500).json({ errors: ["Error al actualizar el producto"] });
+    }
+};
+
+/**
+ * Eliminar un producto
+ */
+const deleteProducto = async (req, res) => {
+  const { id } = req.params;
+
+    try {
+    // Verificar si el producto existe antes de intentar eliminarlo
+    const producto = await productoService.getProductoById(id);
+    if (!producto) {
+      return res.status(404).json({ 
+        errors: ["Producto no encontrado"] 
+      });
+    }
+
+    // Validar si el producto está asociado a alguna factura (factura_producto)
+    const facturaUso = await FacturaProducto.findOne({ where: { id_producto: id } });
+    if (facturaUso) {
+      return res.status(400).json({
+        errors: ["Este producto ya ha sido usado para crear alguna factura. Debe eliminar la factura primero."]
+      });
+    }
+
+      // Si no está asociado a facturas, eliminar entradas y salidas relacionadas dentro de una transacción
+      const t = await sequelize.transaction();
+      let deletedFilePath = null;
+      try {
+        await Entrada.destroy({ where: { id_producto: id }, transaction: t });
+        await Salida.destroy({ where: { id_producto: id }, transaction: t });
+
+        // Si hay foto, preparar ruta para eliminar
+        if (producto.foto) {
+          const filename = path.basename(producto.foto);
+          deletedFilePath = path.join(fotoDir, filename);
+        }
+
+        // Eliminar el producto
+        await producto.destroy({ transaction: t });
+
+        // Eliminar archivo físico si existe
+        if (deletedFilePath && fs.existsSync(deletedFilePath)) {
+            fs.unlinkSync(deletedFilePath);
+        }
+
+        await t.commit();
+
+        return res.status(200).json({ 
+          producto: {
+            id_producto: producto.id_producto,
+            codigo: producto.codigo,
+            nombre: producto.nombre,
+            unidadMedida: producto.unidadMedida
+          }
+        });
+      } catch (err) {
+        await t.rollback();
+        console.error("Error en transacción al eliminar producto y sus entradas/salidas:", err);
+        return res.status(500).json({ errors: ["Error al eliminar el producto"] });
+      }
+  } catch (error) {
+    console.error("Error al eliminar el producto:", error);
+    return res.status(500).json({ 
+      errors: ["Error al eliminar el producto"]
+    });
+  }
+};
+
+/**
+ * Filtrar productos por múltiples criterios con paginación
+ */
+const filterProductos = async (req, res) => {
+  try {
+    const filters = req.body;
+    const page = parseInt(req.params.page) || 1;
+    const limit = parseInt(req.params.limit) || 10;
+
+    // Validar parámetros de paginación
+    if (page < 1) {
+      return res.status(400).json({
+        errors: ["El número de página debe ser mayor a 0"]
+      });
+    }
+
+    if (limit < 1 || limit > 100) {
+      return res.status(400).json({
+        errors: ["El límite debe estar entre 1 y 100"]
+      });
+    }
+
+    const result = await productoService.filterProductos(filters, page, limit);
+    
+    res.status(200).json({
+      data: result.productos,
+      pagination: result.pagination
+    });
+  } catch (error) {
+    console.error('Error en el controlador al filtrar productos:', error);
+    res.status(500).json({
+      errors: ["Error al filtrar productos"]
+    });
+  }
+};
+
+/**
+ * Obtener un producto por código
+ */
+const getProductoByCodigo = async (req, res) => {
+    const { codigo } = req.params;
+    try {
+        const producto = await productoService.getProductoByCodigo(codigo);
+
+        // Verificar si el producto fue encontrado
+        if (!producto) {
+            return res.status(404).json({ errors: ["Producto no encontrado"] });
+        }
+
+        return res.status(200).json(producto); // Retornar el producto encontrado
+    } catch (error) {
+        console.error("Error al obtener el producto:", error);
+        return res.status(500).json({ errors: ["Error al obtener el producto"] });
+    }
+};
+
+module.exports = {
+    getProductos,
+    getProductoById,
+    createProducto,
+    updateProducto,
+    deleteProducto,
+    filterProductos,
+    getProductoByCodigo,
+};

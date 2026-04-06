@@ -1,0 +1,325 @@
+const ListaVenta = require('../models/lista_venta');
+const Venta = require('../models/venta');
+const Producto = require('../models/producto');
+const Servicio = require('../models/servicio');
+const Usuario = require('../models/usuario');
+const { Op } = require('sequelize');
+
+const getAllListaVentas = async () => {
+  try {
+    return await ListaVenta.findAll({
+      include: [{ model: Venta, as: 'ventas', include: [{ model: Producto, as: 'producto' }, { model: Servicio, as: 'servicio' }, { model: Usuario, as: 'usuario' }] }]
+    });
+  } catch (error) {
+    console.error('Error en getAllListaVentas:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al obtener listas');
+      err.errors = [error.message || 'Error interno al obtener listas'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const getListaVentaById = async (id) => {
+  try {
+    return await ListaVenta.findOne({ where: { id_lista_venta: id }, include: [{ model: Venta, as: 'ventas', include: [{ model: Producto, as: 'producto' }, { model: Servicio, as: 'servicio' }, { model: Usuario, as: 'usuario' }] }] });
+  } catch (error) {
+    console.error('Error en getListaVentaById:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al obtener lista');
+      err.errors = [error.message || 'Error interno al obtener lista'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const createListaVenta = async (data) => {
+  try {
+    const created = await ListaVenta.create(data);
+    return await ListaVenta.findOne({ where: { id_lista_venta: created.id_lista_venta }, include: [{ model: Venta, as: 'ventas', include: [{ model: Producto, as: 'producto' }, { model: Servicio, as: 'servicio' }, { model: Usuario, as: 'usuario' }] }] });
+  } catch (error) {
+    console.error('Error en createListaVenta:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al crear lista');
+      err.errors = [error.message || 'Error interno al crear lista'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const createListaWithVentas = async (nota, ventasArray) => {
+  const sequelize = require('../helpers/database');
+  const Venta = require('../models/venta');
+  const Producto = require('../models/producto');
+  const Servicio = require('../models/servicio');
+  const Usuario = require('../models/usuario');
+
+  const t = await sequelize.transaction();
+  try {
+    const lista = await ListaVenta.create({ nota }, { transaction: t });
+
+    for (let i = 0; i < ventasArray.length; i++) {
+      const v = ventasArray[i];
+
+      // Basic normalization
+      const costo_venta = v.costo_venta !== undefined ? v.costo_venta : 0;
+      const precio_original_venta = v.precio_original_venta !== undefined ? v.precio_original_venta : 0;
+      const precio_cobrado = v.precio_cobrado !== undefined ? v.precio_cobrado : 0;
+      const cantidad = v.cantidad !== undefined ? parseFloat(v.cantidad) : 0;
+      let fecha_hora;
+      if (v.fecha_hora !== undefined) {
+        if (typeof v.fecha_hora === 'string') {
+          const tzRegex = /[zZ]|[+-]\d{2}:\d{2}$/;
+          fecha_hora = tzRegex.test(v.fecha_hora) ? new Date(v.fecha_hora) : new Date(v.fecha_hora + 'Z');
+        } else {
+          fecha_hora = new Date(v.fecha_hora);
+        }
+      } else {
+        fecha_hora = undefined;
+      }
+      const id_producto = v.id_producto !== undefined ? v.id_producto : null;
+      const id_servicio = v.id_servicio !== undefined ? v.id_servicio : null;
+      const id_usuario = v.id_usuario;
+      const forma_pago = v.forma_pago !== undefined ? v.forma_pago : undefined;
+
+      // Existence checks
+      if (!id_usuario) {
+        await t.rollback();
+        const err = new Error('id_usuario obligatorio en una venta'); err.status = 400; err.errors = ['id_usuario obligatorio']; throw err;
+      }
+      const usuario = await Usuario.findOne({ where: { id_usuario }, transaction: t, lock: true });
+      if (!usuario) { await t.rollback(); const err = new Error('Usuario no existe'); err.status = 400; err.errors = ['Usuario no existe']; throw err; }
+
+      if ((id_producto === null || id_producto === undefined) && (id_servicio === null || id_servicio === undefined)) {
+        await t.rollback(); const err = new Error('Cada venta debe incluir id_producto o id_servicio'); err.status = 400; err.errors = ['id_producto o id_servicio requerido']; throw err;
+      }
+      if (id_producto && id_servicio) {
+        await t.rollback(); const err = new Error('Una venta no puede ser de producto y servicio al mismo tiempo'); err.status = 400; err.errors = ['Venta inválida: producto y servicio simultáneo']; throw err;
+      }
+
+      if (id_producto) {
+        const product = await Producto.findOne({ where: { id_producto }, transaction: t, lock: true });
+        if (!product) { await t.rollback(); const err = new Error('Producto no existe'); err.status = 400; err.errors = ['Producto no existe']; throw err; }
+        // validate cantidad against stock
+        if (isNaN(cantidad) || cantidad < 0) { await t.rollback(); const err = new Error('cantidad inválida'); err.status=400; err.errors=['cantidad inválida']; throw err; }
+        if ((parseFloat(product.cantidadExistencia || 0) - cantidad) < 0) {
+          await t.rollback();
+          const msg = `No hay cantidad suficiente del producto ${product.nombre}: cantidad actual ${product.cantidadExistencia}`;
+          const err = new Error(msg); err.status=400; err.errors=[msg]; throw err;
+        }
+      }
+
+      if (id_servicio) {
+        const service = await Servicio.findOne({ where: { id_servicio }, transaction: t, lock: true });
+        if (!service) { await t.rollback(); const err = new Error('Servicio no existe'); err.status = 400; err.errors = ['Servicio no existe']; throw err; }
+      }
+
+      // Create venta
+      const ventaPayload = {
+        costo_venta,
+        precio_original_venta,
+        precio_cobrado,
+        cantidad,
+        fecha_hora,
+        id_producto,
+        id_servicio,
+        id_usuario,
+        id_lista_venta: lista.id_lista_venta
+      };
+      // include cambioUSD_al_vender if provided in the incoming venta
+      if (v.cambioUSD_al_vender !== undefined) ventaPayload.cambioUSD_al_vender = v.cambioUSD_al_vender;
+      if (forma_pago !== undefined) ventaPayload.forma_pago = forma_pago;
+      if (v.cantidad_pagada_transferencia_cup !== undefined) ventaPayload.cantidad_pagada_transferencia_cup = v.cantidad_pagada_transferencia_cup;
+
+      await Venta.create(ventaPayload, { transaction: t });
+
+      // adjust stock if product
+      if (id_producto) {
+        const product = await Producto.findOne({ where: { id_producto }, transaction: t, lock: true });
+        const newStock = parseFloat(product.cantidadExistencia || 0) - cantidad;
+        await product.update({ cantidadExistencia: newStock }, { transaction: t });
+      }
+    }
+
+    const result = await ListaVenta.findOne({ where: { id_lista_venta: lista.id_lista_venta }, include: [{ model: Venta, as: 'ventas' }], transaction: t });
+    await t.commit();
+    return result || lista;
+  } catch (error) {
+    try { await t.rollback(); } catch (rollbackErr) { console.error('Rollback error createListaWithVentas', rollbackErr); }
+    console.error('Error en createListaWithVentas:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al crear lista con ventas');
+      err.errors = [error.message || 'Error interno al crear lista con ventas'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const filterListaVentas = async (filters = {}, page = 1, limit = 10) => {
+  try {
+    const listaWhere = {};
+    const ventaWhere = {};
+    const ventaInclude = [
+      { model: Producto, as: 'producto', required: false },
+      { model: Usuario, as: 'usuario', required: false }
+    ];
+
+    // Helper to parse inclusive date bounds
+    const parseMinDate = (v) => {
+      if (!v) return undefined;
+      if (typeof v === 'string' && (v.includes('T') || v.includes(':'))) return new Date(v);
+      const m = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(String(v));
+      if (m) {
+        const y = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10) - 1;
+        const d = parseInt(m[3], 10);
+        return new Date(Date.UTC(y, mo, d, 0, 0, 0, 0));
+      }
+      const dObj = new Date(v);
+      return new Date(Date.UTC(dObj.getFullYear(), dObj.getMonth(), dObj.getDate(), 0, 0, 0, 0));
+    };
+    const parseMaxDate = (v) => {
+      if (!v) return undefined;
+      if (typeof v === 'string' && (v.includes('T') || v.includes(':'))) return new Date(v);
+      const m = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(String(v));
+      if (m) {
+        const y = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10) - 1;
+        const d = parseInt(m[3], 10);
+        return new Date(Date.UTC(y, mo, d, 23, 59, 59, 999));
+      }
+      const dObj = new Date(v);
+      return new Date(Date.UTC(dObj.getFullYear(), dObj.getMonth(), dObj.getDate(), 23, 59, 59, 999));
+    };
+
+    // ListaVenta level filters
+    if (filters.id_lista_venta) listaWhere.id_lista_venta = filters.id_lista_venta;
+    if (filters.nota) listaWhere.nota = { [Op.iLike]: `%${filters.nota}%` };
+
+    // Venta level filters
+    if (filters.id_producto) ventaWhere.id_producto = filters.id_producto;
+    if (filters.id_servicio) ventaWhere.id_servicio = filters.id_servicio;
+    if (filters.id_usuario) ventaWhere.id_usuario = filters.id_usuario;
+
+    const fechaMin = parseMinDate(filters.fecha_hora_min || (filters.fecha_hora && filters.fecha_hora.min));
+    const fechaMax = parseMaxDate(filters.fecha_hora_max || (filters.fecha_hora && filters.fecha_hora.max));
+    if (fechaMin) ventaWhere.fecha_hora = { ...ventaWhere.fecha_hora, [Op.gte]: fechaMin };
+    if (fechaMax) ventaWhere.fecha_hora = { ...ventaWhere.fecha_hora, [Op.lte]: fechaMax };
+
+    if (filters.precio_cobrado_min !== undefined) ventaWhere.precio_cobrado = { ...ventaWhere.precio_cobrado, [Op.gte]: parseFloat(filters.precio_cobrado_min) };
+    if (filters.precio_cobrado_max !== undefined) ventaWhere.precio_cobrado = { ...ventaWhere.precio_cobrado, [Op.lte]: parseFloat(filters.precio_cobrado_max) };
+
+    // Product name/code filters affect nested product include
+    if (filters.nombre_producto || filters.codigo_producto) {
+      ventaInclude[0].required = true;
+      ventaInclude[0].where = {};
+      if (filters.nombre_producto) ventaInclude[0].where.nombre = { [Op.iLike]: `%${filters.nombre_producto}%` };
+      if (filters.codigo_producto) ventaInclude[0].where.codigo = { [Op.iLike]: `%${filters.codigo_producto}%` };
+    }
+
+    // Build ventas include
+    const ventasIncludeObj = { model: Venta, as: 'ventas', required: false, include: ventaInclude };
+    if (Object.keys(ventaWhere).length > 0) {
+      ventasIncludeObj.required = true;
+      ventasIncludeObj.where = ventaWhere;
+    }
+
+    const include = [ventasIncludeObj];
+
+    const offset = (page - 1) * limit;
+    const result = await ListaVenta.findAndCountAll({ where: listaWhere, include, distinct: true, limit: parseInt(limit), offset, order: [['createdAt', 'DESC']] });
+
+    const totalPages = Math.ceil(result.count / limit);
+    return {
+      listas: result.rows,
+      pagination: {
+        total: result.count,
+        totalPages,
+        currentPage: parseInt(page),
+        limit: parseInt(limit),
+        hasNextPage: page < totalPages,
+        hasPrevPage: page > 1
+      }
+    };
+  } catch (error) {
+    console.error('Error en filterListaVentas:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al filtrar listas');
+      err.errors = [error.message || 'Error interno al filtrar listas'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const updateListaVenta = async (id, data) => {
+  try {
+    const lv = await ListaVenta.findOne({ where: { id_lista_venta: id } });
+    if (!lv) return null;
+    await lv.update(data);
+    return lv;
+  } catch (error) {
+    console.error('Error en updateListaVenta:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al actualizar lista');
+      err.errors = [error.message || 'Error interno al actualizar lista'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const deleteListaVenta = async (id) => {
+  const sequelize = require('../helpers/database');
+  const ventaService = require('./ventaService');
+  const Venta = require('../models/venta');
+
+  const t = await sequelize.transaction();
+  try {
+    // find ventas for this lista
+    const ventas = await Venta.findAll({ where: { id_lista_venta: id }, transaction: t, lock: true });
+
+    // delete each venta using ventaService.deleteVenta but within this transaction
+    for (let i = 0; i < ventas.length; i++) {
+      const v = ventas[i];
+      await ventaService.deleteVenta(v.id_venta, t);
+    }
+
+    const lv = await ListaVenta.findOne({ where: { id_lista_venta: id }, transaction: t, lock: true });
+    if (!lv) { await t.rollback(); const err = new Error('Lista no encontrada'); err.status = 404; err.errors = ['Lista no encontrada']; throw err; }
+
+    await lv.destroy({ transaction: t });
+    await t.commit();
+    return true;
+  } catch (error) {
+    try { await t.rollback(); } catch (rollbackErr) { console.error('Rollback error deleteListaVenta', rollbackErr); }
+    console.error('Error en deleteListaVenta:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al eliminar lista');
+      err.errors = [error.message || 'Error interno al eliminar lista'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+module.exports = {
+  getAllListaVentas,
+  filterListaVentas,
+  createListaWithVentas,
+  getListaVentaById,
+  createListaVenta,
+  updateListaVenta,
+  deleteListaVenta
+};

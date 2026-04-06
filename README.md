@@ -1,239 +1,265 @@
-# Contract Manager - Frontend
+# Backend - Gestión de Contratos y Ofertas
 
-<div align="center">
-   <img src="Imagenes/Vista%20principal%20de%20vienvenida.png" alt="Vista principal de bienvenida" width="720" />
-   <p><em>Vista principal de bienvenida</em></p>
+Este es el backend de un sistema de gestión de contratos, ofertas y entidades. Proporciona una API REST completa con autenticación JWT, documentación Swagger y base de datos PostgreSQL.
 
-   <img src="Imagenes/Vista%20de%20Entidades.png" alt="Vista de Entidades" width="680" />
-   <p><em>Vista de Entidades</em></p>
+## ⚡ Inicio rápido
 
-   <img src="Imagenes/Vista%20Perfil%20de%20Usuario.png" alt="Vista Perfil de Usuario" width="680" />
-   <p><em>Vista Perfil de Usuario</em></p>
+1. **Instalar dependencias:** `npm install` o `yarn install`
+2. **Crear un archivo `.env`** en la raíz con las variables de entorno (ver sección [Configurar variables de entorno](#3-configurar-variables-de-entorno)).
+3. Iniciar el servidor: `npm run dev` o `yarn dev`.
 
-   <img src="Imagenes/Vista%20en%20movil%201.png" alt="Vista en móvil 1" width="360" />
-   <img src="Imagenes/Vista%20en%20Movil%202.png" alt="Vista en móvil 2" width="360" />
-</div>
-
-Sistema de gestión de contratos desarrollado con Nuxt 3, Vue 3 y Tailwind CSS. Esta aplicación permite gestionar contratos, entidades, ofertas, trabajadores y usuarios de manera eficiente.
+Documentación de la API (Swagger): `http://localhost:PORT/api-docs` (el puerto es el definido en tu `.env`, ej. 4000).
 
 ## 🚀 Características
 
-- **Gestión de Contratos**: Crear, editar, ver y eliminar contratos
-- **Gestión de Entidades**: Administrar entidades contratantes
-- **Gestión de Ofertas**: Manejar ofertas de trabajo
-- **Gestión de Trabajadores**: Administrar trabajadores y sus asociaciones
-- **Gestión de Usuarios**: Sistema de usuarios y autenticación
-- **Tipos de Contrato**: Configuración de tipos de contratos
-- **Exportación a Excel**: Exportar datos de todas las vistas
-- **Interfaz Responsiva**: Diseño adaptativo para móviles y desktop
-- **Autenticación JWT**: Sistema seguro de login/logout
-
-## 🛠️ Tecnologías Utilizadas
-
-- **Nuxt 3**: Framework de Vue.js para aplicaciones universales
-- **Vue 3**: Framework progresivo de JavaScript
-- **Tailwind CSS**: Framework de CSS utilitario
-- **XLSX**: Biblioteca para exportación a Excel
-- **Leaflet**: Biblioteca para mapas (plugin incluido)
+- **API REST** con Express.js
+- **Autenticación JWT** para seguridad
+- **Base de datos PostgreSQL** con Sequelize ORM
+- **Documentación automática** con Swagger
+- **Logging** con Winston
+- **Validaciones** robustas en endpoints
+- **Gestión de relaciones** entre entidades
+- **CORS** configurado para frontend
 
 ## 📋 Prerrequisitos
 
 Antes de comenzar, asegúrate de tener instalado:
 
 - **Node.js** (versión 16 o superior)
-- **npm**, **yarn** o **pnpm**
-- **Backend del Contract Manager** ejecutándose en `http://localhost:4000`
+- **npm** o **yarn**
+- **PostgreSQL** (versión 12 o superior)
+- **Git**
 
-## 🔧 Instalación
+## 🛠️ Instalación
 
-1. **Clonar el repositorio**
-   ```bash
-   git clone https://github.com/davidquintanajob/Contract-Manager
-   cd frontend
-   ```
+### 1. Clonar el repositorio
 
-2. **Instalar dependencias**
-   ```bash
-   # Con npm
-   npm install
+```bash
+git clone https://github.com/davidquintanajob/Contract-Manager
+cd PactumSuite-backedn
+```
 
-   # Con yarn
-   yarn install
+### 2. Instalar dependencias
 
-   # Con pnpm
-   pnpm install
-   ```
-
-3. **Configurar variables de entorno**
-   
-   Crea un archivo `.env` en la raíz del proyecto:
-   ```env
-   # Configuración del backend
-   BACKEND_HOST=http://localhost:4000
-   ```
-
-4. **Verificar configuración**
-   
-   Asegúrate de que el archivo `nuxt.config.ts` tenga la configuración correcta del backend:
-   ```typescript
-   export default defineNuxtConfig({
-     runtimeConfig: {
-       public: {
-         backendHost: process.env.BACKEND_HOST || 'http://localhost:4000'
-       }
-     }
-   })
-   ```
-
-## 🚀 Desarrollo
-
-### Iniciar servidor de desarrollo
+Es necesario instalar las dependencias del proyecto antes de ejecutar la API:
 
 ```bash
 # Con npm
+npm install
+
+# O con yarn
+yarn install
+```
+
+### 3. Configurar variables de entorno
+
+Debes crear un archivo `.env` en la raíz del proyecto con las variables necesarias para el servidor, la base de datos y la autenticación JWT.
+
+**Crear el archivo `.env`:**
+
+```bash
+# En Windows (PowerShell)
+New-Item .env -ItemType File
+
+# En Linux/Mac o Git Bash
+touch .env
+```
+
+**Variables de entorno requeridas** (copiar y ajustar en tu `.env`):
+
+```env
+# Configuración del servidor
+PORT=4000
+CORS_OPTIONS=*
+ENVIRONMENT=development #production
+
+# Configuración de JWT
+JWT_SECRET=tu_clave_secreta_jwt_super_segura
+REFRESH_TOKEN_SECRET=tu_clave_secreta_refresh_token_super_segura
+
+# Configuración de la base de datos local
+DB_NAME=postgres
+DB_USER=postgres
+DB_PASSWORD=pg
+DB_HOST=localhost
+DB_DIALECT=postgres
+```
+
+| Variable | Descripción |
+|----------|-------------|
+| `PORT` | Puerto en el que escucha el servidor (ej. 4000) |
+| `CORS_OPTIONS` | Orígenes permitidos para CORS (`*` = todos) |
+| `ENVIRONMENT` | Entorno: `development` o `production` |
+| `JWT_SECRET` | Clave secreta para firmar tokens JWT |
+| `REFRESH_TOKEN_SECRET` | Clave secreta para refresh tokens |
+| `DB_NAME` | Nombre de la base de datos PostgreSQL |
+| `DB_USER` | Usuario de PostgreSQL |
+| `DB_PASSWORD` | Contraseña de PostgreSQL |
+| `DB_HOST` | Host de PostgreSQL (ej. localhost) |
+| `DB_DIALECT` | Dialecto de BD (postgres) |
+
+> **Importante:** No subas el archivo `.env` al repositorio; contiene datos sensibles. Asegúrate de que esté en `.gitignore`.
+
+### 4. Configurar la base de datos
+
+1. **Crear la base de datos PostgreSQL:**
+
+```sql
+CREATE DATABASE contract_manager;
+```
+
+2. **Crear un usuario (opcional):**
+
+```sql
+CREATE USER tu_usuario WITH PASSWORD 'tu_password';
+GRANT ALL PRIVILEGES ON DATABASE contract_manager TO tu_usuario;
+```
+
+### 5. Ejecutar el proyecto
+
+#### Modo desarrollo (con nodemon):
+```bash
+npm run dev
+# o
+yarn dev
+```
+
+#### Modo producción:
+```bash
+npm start
+# o
+yarn start
+```
+
+El servidor estará disponible en: `http://localhost:4000`
+
+## 📚 Documentación de la API
+
+Una vez que el servidor esté ejecutándose, puedes acceder a la documentación automática de la API:
+
+- **Swagger UI**: `http://localhost:4000/api-docs`
+
+## 🗄️ Estructura de la Base de Datos
+
+El sistema incluye las siguientes entidades principales:
+
+- **Usuarios** - Gestión de usuarios del sistema
+- **Entidades** - Organizaciones o empresas
+- **Tipos de Contrato** - Categorías de contratos
+- **Contratos** - Contratos principales
+- **Ofertas** - Ofertas de trabajo
+- **Trabajadores Autorizados** - Trabajadores con permisos
+- **Contrato-Trabajador** - Relación entre contratos y trabajadores
+
+## 🔧 Scripts Disponibles
+
+```bash
+# Desarrollo con recarga automática
 npm run dev
 
-# Con yarn
-yarn dev
+# Producción
+npm start
 
-# Con pnpm
-pnpm dev
+# Linting (si está configurado)
+npm run lint
 ```
 
-La aplicación estará disponible en `http://localhost:3000`
+## 🔒 Autenticación
 
-### Estructura del Proyecto
+El sistema utiliza autenticación JWT. Para acceder a los endpoints protegidos:
 
-### Estructura del Proyecto
+1. **Registrarse/Iniciar sesión** en `/usuario/register` o `/usuario/login`
+2. **Obtener el token JWT** de la respuesta
+3. **Incluir el token** en el header `Authorization: Bearer <token>`
 
-```
-frontend/
-├── components/          # Componentes reutilizables
-│   ├── DataTable.vue   # Tabla de datos genérica
-│   ├── Navbar.vue      # Barra de navegación
-│   ├── MessageBanner.vue # Banner de mensajes
-│   └── ...
-├── pages/              # Páginas de la aplicación
-│   ├── index.vue       # Página principal
-│   ├── login.vue       # Página de login
-│   ├── contratos.vue   # Gestión de contratos
-│   ├── entidades.vue   # Gestión de entidades
-│   └── ...
-├── assets/             # Recursos estáticos
-├── public/             # Archivos públicos
-└── nuxt.config.ts      # Configuración de Nuxt
-```
+## 🌐 Endpoints Principales
 
-## 🏗️ Construcción para Producción
+### Usuarios
+- `POST /usuario/register` - Registrar usuario
+- `POST /usuario/login` - Iniciar sesión
+- `GET /usuario` - Obtener usuarios
+- `PUT /usuario/UpdateUsuario/:id` - Actualizar usuario
+- `DELETE /usuario/DeleteUsuario/:id` - Eliminar usuario
 
-### Construir la aplicación
+### Contratos
+- `GET /contrato` - Obtener contratos
+- `POST /contrato/CreateContrato` - Crear contrato
+- `PUT /contrato/UpdateContrato/:id` - Actualizar contrato
+- `DELETE /contrato/DeleteContrato/:id` - Eliminar contrato
+
+### Entidades
+- `GET /entidad` - Obtener entidades
+- `POST /entidad/CreateEntidad` - Crear entidad
+- `PUT /entidad/UpdateEntidad/:id` - Actualizar entidad
+- `DELETE /entidad/DeleteEntidad/:id` - Eliminar entidad
+
+### Ofertas
+- `GET /oferta` - Obtener ofertas
+- `POST /oferta/CreateOferta` - Crear oferta
+- `PUT /oferta/UpdateOferta/:id` - Actualizar oferta
+- `DELETE /oferta/DeleteOferta/:id` - Eliminar oferta
+
+## 🚀 Despliegue en Producción
+
+### 1. Preparar el entorno
 
 ```bash
-# Con npm
-npm run build
+# Instalar dependencias de producción
+npm ci --only=production
 
-# Con yarn
-yarn build
-
-# Con pnpm
-pnpm build
+# Configurar variables de entorno para producción
+NODE_ENV=production
 ```
 
-### Previsualizar la construcción
+### 2. Usando PM2 (recomendado)
 
 ```bash
-# Con npm
-npm run preview
+# Instalar PM2 globalmente
+npm install -g pm2
 
-# Con yarn
-yarn preview
+# Iniciar la aplicación
+pm2 start app.js --name "contract-manager-backend"
 
-# Con pnpm
-pnpm preview
+# Configurar inicio automático
+pm2 startup
+pm2 save
 ```
 
-## 🚀 Despliegue
+### 3. Usando Docker (opcional)
 
-### Despliegue en Vercel
+Crear un `Dockerfile`:
 
-1. **Conectar repositorio a Vercel**
-   - Ve a [vercel.com](https://vercel.com)
-   - Conecta tu repositorio de GitHub
-   - Vercel detectará automáticamente que es un proyecto Nuxt
+```dockerfile
+FROM node:16-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --only=production
+COPY . .
+EXPOSE 4000
+CMD ["npm", "start"]
+```
 
-2. **Configurar variables de entorno**
-   - En el dashboard de Vercel, ve a Settings > Environment Variables
-   - Agrega `BACKEND_HOST` con la URL de tu backend en producción
+```bash
+# Construir imagen
+docker build -t contract-manager-backend .
 
-3. **Desplegar**
-   - Cada push a la rama principal desplegará automáticamente
-   - O usa el botón "Deploy" en el dashboard
+# Ejecutar contenedor
+docker run -p 4000:4000 --env-file .env contract-manager-backend
+```
 
-### Despliegue en Netlify
+## 🔍 Troubleshooting
 
-1. **Conectar repositorio a Netlify**
-   - Ve a [netlify.com](https://netlify.com)
-   - Conecta tu repositorio de GitHub
-   - Configura el comando de build: `npm run build`
-   - Configura el directorio de publicación: `.output/public`
+### Problemas comunes:
 
-2. **Configurar variables de entorno**
-   - En Site settings > Environment variables
-   - Agrega `BACKEND_HOST` con la URL de tu backend
+1. **Error de conexión a la base de datos:**
+   - Verificar que PostgreSQL esté ejecutándose
+   - Comprobar credenciales en `.env`
+   - Verificar que la base de datos exista
 
-### Despliegue en servidor propio
+2. **Puerto ya en uso:**
+   - Cambiar el puerto en `.env`
+   - O matar el proceso que usa el puerto
 
-1. **Construir la aplicación**
-   ```bash
-   npm run build
-   ```
-
-2. **Servir los archivos**
-   ```bash
-   # Los archivos generados están en .output/public
-   # Puedes servirlos con cualquier servidor web (nginx, Apache, etc.)
-   ```
-
-## 🔐 Configuración de Autenticación
-
-La aplicación utiliza JWT para la autenticación:
-
-- Los tokens se almacenan en `localStorage`
-- Se incluyen automáticamente en todas las peticiones al backend
-- Si el token expira, el usuario es redirigido al login
-
-## 📱 Características Responsivas
-
-- **Mobile First**: Diseño optimizado para dispositivos móviles
-- **Breakpoints**: Adaptación automática a diferentes tamaños de pantalla
-- **Touch Friendly**: Interfaz optimizada para pantallas táctiles
-
-## 🎨 Personalización
-
-### Colores y Estilos
-
-Los estilos se pueden personalizar editando:
-- `tailwind.config.js` - Configuración de Tailwind CSS
-- `assets/css/tailwind.css` - Estilos personalizados
-
-### Componentes
-
-Los componentes están en `components/` y pueden ser modificados según las necesidades del proyecto.
-
-## 🐛 Solución de Problemas
-
-### Error de hidratación
-Si ves errores de hidratación en la consola, asegúrate de que:
-- El backend esté ejecutándose en la URL correcta
-- Las variables de entorno estén configuradas correctamente
-
-### Problemas de CORS
-Si hay problemas de CORS:
-- Verifica que el backend permita peticiones desde el dominio del frontend
-- Asegúrate de que las URLs estén configuradas correctamente
-
-### Problemas de autenticación
-Si hay problemas con el login:
-- Verifica que el backend esté funcionando
-- Revisa la consola del navegador para errores
-- Asegúrate de que las credenciales sean correctas
+3. **Errores de dependencias:**
+   - Eliminar `node_modules` y `package-lock.json`
+   - Ejecutar `npm install` nuevamente

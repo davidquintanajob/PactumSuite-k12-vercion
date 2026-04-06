@@ -1,11 +1,9 @@
-# TODO: Cambiar configuración SEO de "Contract Manager" a "Pactum"
+# TODO: Incluir importe total de factura en filterEntradas
 
-## Tareas Pendientes
+## Steps to Complete
 
-- [ ] Actualizar nuxt.config.ts: Cambiar title, titleTemplate, og:site_name y JSON-LD de "Contract Manager" a "Pactum"
-- [ ] Actualizar components/SeoMeta.vue: Cambiar default title de "Contract Manager" a "Pactum"
-- [ ] Actualizar pages/index.vue: Cambiar SeoMeta title de "Inicio - Contract Manager" a "Inicio - Pactum"
-- [ ] Actualizar pages/servicios.vue: Cambiar SeoMeta title de "Servicios - Contract Manager" a "Servicios - Pactum"
-- [ ] Actualizar pages/ofertas.vue: Cambiar SeoMeta title de "Ofertas - Contract Manager" a "Ofertas - Pactum"
-- [ ] Verificar y actualizar otras páginas: Revisar todas las páginas en /pages para asegurar que tengan SeoMeta con títulos correctos
-- [ ] Verificar configuración SEO completa: Asegurar que todas las páginas nuevas tengan configuración SEO adecuada
+- [ ] Import facturaService in services/entradaService.js to access calcularSumaGeneral
+- [ ] Enhance the include for 'factura' in filterEntradas with nested includes for 'servicio' and 'productos' (with through attributes)
+- [ ] After fetching entradas, map over them to compute suma_general (using calcularSumaGeneral + cargoAdicional) and attach to each factura
+- [ ] Ensure the enhanced entradas are returned in the response
+- [ ] Test the changes to verify totals are correctly attached
