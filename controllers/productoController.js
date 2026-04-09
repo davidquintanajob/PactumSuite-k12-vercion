@@ -308,7 +308,7 @@ const updateProducto = async (req, res) => {
     const errors = [];
 
     // Validar que se proporcione al menos un campo para actualizar (cantidadExistencia se ignora)
-    if (!codigo && !nombre && precio === undefined && costo === undefined && precio_inspectores_cup === undefined && !nota && !unidadMedida && !tipoProducto) {
+    if (!codigo && !nombre && precio === undefined && costo === undefined && costo_usd === undefined && precio_inspectores_cup === undefined && !nota && !unidadMedida && !tipoProducto) {
       return res.status(400).json({
         errors: ["Se debe proporcionar al menos un campo para actualizar: codigo, nombre, precio, costo, nota, unidadMedida o tipoProducto"]
       });
