@@ -66,7 +66,7 @@ const getProductoById = async (req, res) => {
  * Crear un nuevo producto
  */
 const createProducto = async (req, res) => {
-  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia } = req.body;
+  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia, garantia_dias } = req.body;
   const errors = [];
 
   // Validar campos requeridos
@@ -236,7 +236,8 @@ const createProducto = async (req, res) => {
     nota: nota || null,
     unidadMedida,
     tipoProducto,
-    cantidadExistencia: 0.00 // Siempre 0.00 al crear, ignorar si se proporciona
+    cantidadExistencia: 0.00, // Siempre 0.00 al crear, ignorar si se proporciona
+    garantia_dias: garantia_dias
   };
   // Crear producto dentro de una transacción: crear registro DB, luego guardar imagen (si viene)
   const fotoBase64 = req.body.foto; // opcional
@@ -281,6 +282,7 @@ const createProducto = async (req, res) => {
         unidadMedida: createdProducto.unidadMedida,
         tipoProducto: createdProducto.tipoProducto,
         cantidadExistencia: createdProducto.cantidadExistencia,
+        garantia_dias: createdProducto.garantia_dias,
         foto: createdProducto.foto || null
       }
     });
@@ -304,7 +306,7 @@ const createProducto = async (req, res) => {
  */
 const updateProducto = async (req, res) => {
     const { id } = req.params;
-    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto } = req.body;
+    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, garantia_dias } = req.body;
     const errors = [];
 
     // Validar que se proporcione al menos un campo para actualizar (cantidadExistencia se ignora)
@@ -492,6 +494,10 @@ const updateProducto = async (req, res) => {
 
       if (tipoProducto !== undefined) {
         updatedProductoData.tipoProducto = tipoProducto;
+      }
+
+      if (garantia_dias !== undefined) {
+        updatedProductoData.garantia_dias = garantia_dias;
       }
 
       // Manejar foto si viene en el body (formato base64 data URI)

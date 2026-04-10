@@ -81,6 +81,10 @@ const authenticate = require("../helpers/authenticate");
  *                 type: string
  *                 description: Tipo de producto
  *                 example: "Electrónica"
+ *               garantia_dias:
+ *                 type: integer
+ *                 description: Días de garantía del producto
+ *                 example: 365
 
  *           example:
  *             codigo: "PROD001"
@@ -93,6 +97,7 @@ const authenticate = require("../helpers/authenticate");
  *             nota: "Producto con garantía de 2 años"
  *             unidadMedida: "unidad"
  *             tipoProducto: "Electrónica"
+ *             garantia_dias: 365
 
  *     responses:
  *       201:
@@ -135,6 +140,12 @@ const authenticate = require("../helpers/authenticate");
  *                     unidadMedida:
  *                       type: string
  *                       example: "unidad"
+ *                     tipoProducto:
+ *                       type: string
+ *                       example: "Electrónica"
+ *                     garantia_dias:
+ *                       type: integer
+ *                       example: 365
  *       400:
  *         description: Datos de entrada inválidos o código duplicado.
  *         content:
@@ -203,6 +214,12 @@ router.post("/Producto/createProducto", authenticate("Administrador", "Comercial
  *                   unidadMedida:
  *                     type: string
  *                     description: Unidad de medida del producto
+ *                   tipoProducto:
+ *                     type: string
+ *                     description: Tipo de producto
+ *                   garantia_dias:
+ *                     type: integer
+ *                     description: Días de garantía del producto
  *                   createdAt:
  *                     type: string
  *                     format: date-time
