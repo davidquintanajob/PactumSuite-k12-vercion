@@ -86,15 +86,15 @@
           </p>
 
           <p class="text-sm text-gray-600">
-            Elige <strong>USD</strong> para actualizar el costo USD de todos los productos
-            a partir del actual costo CUP de cada producto, usando el nuevo cambio de moneda:
-            <br><strong>(costo-usd = costo-cup / cambio-moneda)</strong>
+            Elige <strong>USD</strong> para actualizar el costo&precio USD de todos los productos
+            a partir del actual costo&precio CUP de cada producto, usando el nuevo cambio de moneda:
+            <br><strong>(costo%precio-usd = costo%precio-cup / cambio-moneda)</strong>
           </p>
 
           <p class="text-sm text-gray-600">
-            O elige <strong>CUP</strong> para actualizar el costo CUP de todos los productos
-            a partir del actual costo USD de cada producto, usando el nuevo cambio de moneda:
-            <br><strong>(costo-cup = costo-usd * cambio-moneda)</strong>
+            O elige <strong>CUP</strong> para actualizar el costo&precio CUP de todos los productos
+            a partir del actual costo&precio USD de cada producto, usando el nuevo cambio de moneda:
+            <br><strong>(costo&precio-cup = costo&precio-usd * cambio-moneda)</strong>
           </p>
         </div>
       </template>
@@ -120,8 +120,8 @@
         <div class="space-y-4">
           <h2 class="text-lg font-semibold text-gray-900">Confirmación de actualización</h2>
           <p class="text-sm text-gray-600">
-            ¿Estás seguro que deseas actualizar el costo en <strong>{{ priceUpdateOption }}</strong> con respecto al
-            nuevo cambio definido <strong>{{ cambio }}</strong> y el costo ya establecido en <strong>{{
+            ¿Estás seguro que deseas actualizar el costo&precio en <strong>{{ priceUpdateOption }}</strong> con respecto al
+            nuevo cambio definido <strong>{{ cambio }}</strong> y el costo&precio ya establecido en <strong>{{
               getOtherCurrency() }}</strong>?
           </p>
           <p class="text-sm text-gray-500">
@@ -324,11 +324,17 @@ const updateProductPrices = async (selectedCurrency) => {
 
       try {
         if (selectedCurrency === 'CUP') {
+          // Costo en CUP (ya existente)
           updateBody.costo = Math.round(producto.costo_usd * Number(cambio.value))
+          updateBody.precio = Math.round(producto.precio_usd * Number(cambio.value))
+
         } else if (selectedCurrency === 'USD') {
-          updateBody.costo_usd = Math.round((producto.costo / Number(cambio.value)) * 100) / 100
+          // Costo en USD (ya existente)
+          updateBody.costo_usd = Math.round((producto.costo / Number(cambio.value)) * 100000) / 100000
+          updateBody.precio_usd = Math.round((producto.precio / Number(cambio.value)) * 100000) / 100000
         }
-        console.log(JSON.stringify(updateBody, null, 2));
+
+        console.log(JSON.stringify(updateBody, null, 2))
 
         const updateResponse = await fetch(
           `${config.public.backendHost}/Producto/updateProducto/${producto.id_producto}`,
