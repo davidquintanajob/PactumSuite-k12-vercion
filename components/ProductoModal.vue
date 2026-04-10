@@ -95,6 +95,13 @@
             class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
             placeholder="Ingrese el tipo de producto" />
           </div>
+          <!-- Garantía (días) -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Garantía (días)</label>
+            <input v-model.number="formData.garantia_dias" type="number" min="0" step="1" :readonly="isViewing" :disabled="isViewing || isLoading"
+              class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Ingrese los días de garantía" />
+          </div>
             <!-- Foto (drag & drop) -->
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-1">Foto</label>
@@ -250,6 +257,7 @@ const formData = ref({
   nota: '',
   unidadMedida: '',
   tipoProducto: '',
+  garantia_dias: 0,
   cantidadExistencia: 0,
   costo: 0,
   precio_usd: '',
@@ -318,6 +326,7 @@ watch(() => props.producto, (producto) => {
       nota: producto.nota || '',
       unidadMedida: producto.unidadMedida || '',
       tipoProducto: producto.tipoProducto || '',
+      garantia_dias: producto.garantia_dias !== undefined && producto.garantia_dias !== null ? Number(producto.garantia_dias) : 0,
       cantidadExistencia: producto.cantidadExistencia || 0,
       costo: producto.costo || 0,
       precio_usd: producto.precio_usd !== undefined && producto.precio_usd !== null ? String(producto.precio_usd) : '',
@@ -480,6 +489,7 @@ const handleSubmit = async () => {
       if (formData.value.costo !== '' && formData.value.costo !== null && !isNaN(Number(formData.value.costo))) {
         payload.costo = Number(formData.value.costo);
       }
+      payload.garantia_dias = Number(formData.value.garantia_dias) || 0;
       // Incluir USD solo si el usuario es administrador y digitó un valor
       if (isAdmin.value) {
         if (formData.value.precio_usd !== '' && formData.value.precio_usd !== null && !isNaN(Number(formData.value.precio_usd))) payload.precio_usd = Number(formData.value.precio_usd);

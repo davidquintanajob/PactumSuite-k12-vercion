@@ -32,34 +32,37 @@
 						<table class="w-full text-sm border-collapse">
 							<thead>
 								<tr class="border-b border-gray-300 border-dashed">
-									<th class="text-left py-2 px-0 font-semibold w-[45%]">Producto</th>
-									<th class="text-center py-2 px-0 font-semibold w-[20%]">Cant.</th>
-									<th class="text-right py-2 px-0 font-semibold w-[35%]">Total</th>
-								</tr>
-							</thead>
-							<tbody>
-								<tr v-for="(it, idx) in processedItems" :key="idx" 
-									class="border-b border-gray-100 border-dashed">
-									<td class="py-2 px-0">
-										<div>{{ it.nombre }}</div>
-									</td>
-									<td class="py-2 px-0 text-center">
-										{{ formatQty(it.cantidad) }}
-									</td>
-									<td class="py-2 px-0 text-right">
-										{{ formatMoney(it.cantidad * it.precio) }}
-									</td>
-								</tr>
-							</tbody>
-							<tfoot>
-								<tr class="border-t border-gray-300 border-dashed">
-									<td class="py-3 px-0 text-left font-bold">TOTAL</td>
-									<td class="py-3 px-0 text-center font-bold">{{ formatQty(totalQuantity) }}</td>
-									<td class="py-3 px-0 text-right font-bold">{{ formatMoney(total) }}</td>
-								</tr>
-							</tfoot>
-						</table>
-
+								<th class="text-left py-2 px-0 font-semibold w-[40%]">Producto</th>
+								<th class="text-center py-2 px-0 font-semibold w-[15%]">Cant.</th>
+								<th class="text-right py-2 px-0 font-semibold w-[25%]">Total</th>
+								<th v-if="hasWarrantyColumn" class="text-right py-2 px-0 font-semibold w-[20%]">Garantía</th>
+							</tr>
+						</thead>
+						<tbody>
+							<tr v-for="(it, idx) in processedItems" :key="idx" 
+								class="border-b border-gray-100 border-dashed">
+								<td class="py-2 px-0">
+									<div>{{ it.nombre }}</div>
+								</td>
+								<td class="py-2 px-0 text-center">
+									{{ formatQty(it.cantidad) }}
+								</td>
+								<td class="py-2 px-0 text-right">
+									{{ formatMoney(it.cantidad * it.precio) }}
+								</td>
+								<td v-if="hasWarrantyColumn" class="py-2 px-0 text-right">
+									{{ formatWarranty(it.garantiaDias) }}
+								</td>
+							</tr>
+						</tbody>
+						<tfoot>
+							<tr class="border-t border-gray-300 border-dashed">
+								<td class="py-3 px-0 text-left font-bold">TOTAL</td>
+								<td class="py-3 px-0 text-center font-bold">{{ formatQty(totalQuantity) }}</td>
+								<td class="py-3 px-0 text-right font-bold">{{ formatMoney(total) }}</td>
+								<td v-if="hasWarrantyColumn" class="py-3 px-0"></td>							</tr>
+						</tfoot>
+					</table>
 						<!-- Información adicional -->
 						<div v-if="data?.cliente || data?.metodo_pago" class="mt-4 pt-3 border-t border-gray-300 border-dashed text-xs">
 							<div v-if="data.cliente" class="mb-1">
@@ -123,6 +126,9 @@ onMounted(() => {
 
 const close = () => emit('update:modelValue', false);
 
+// Debug: mostrar datos que llegan
+console.log('VentaComprobante data:', props.data);
+
 const items = computed(() => {
 	const d = props.data;
 	if (!d) return [];
@@ -163,8 +169,27 @@ const processedItems = computed(() => {
 			it.precio ?? it.precio_cobrado ?? it.precio_unitario ?? it.price ?? (prod && (prod.precio ?? prod.price)) ?? 0
 		);
 
-		return { original: it, nombre, cantidad, precio };
+		const garantiaDias = it.garantia_dias !== null && it.garantia_dias !== undefined ? Number(it.garantia_dias) : 
+		                     (it.garantiaDias !== null && it.garantiaDias !== undefined ? Number(it.garantiaDias) : 
+		                     (it.garantia !== null && it.garantia !== undefined ? Number(it.garantia) : 
+		                     (prod && prod.garantia_dias !== null && prod.garantia_dias !== undefined ? Number(prod.garantia_dias) :
+		                     (prod && prod.garantiaDias !== null && prod.garantiaDias !== undefined ? Number(prod.garantiaDias) :
+		                     (prod && prod.garantia !== null && prod.garantia !== undefined ? Number(prod.garantia) : 0)))));
+
+		console.log('Procesando item:', it.nombre, 'garantiaDias final:', garantiaDias, 'prod:', prod);
+
+		return { original: it, nombre, cantidad, precio, garantiaDias };
 	});
+});
+
+const hasWarrantyColumn = computed(() => {
+	const result = processedItems.value.some(it => {
+		const hasWarranty = it.garantiaDias !== null && it.garantiaDias !== undefined && it.garantiaDias !== 0 && Number.isFinite(it.garantiaDias);
+		console.log('Producto:', it.nombre, 'garantiaDias:', it.garantiaDias, 'hasWarranty:', hasWarranty);
+		return hasWarranty;
+	});
+	console.log('hasWarrantyColumn:', result);
+	return result;
 });
 
 const total = computed(() => {
@@ -208,7 +233,7 @@ function formatNumberWithSpaces(numStr) {
 
 function formatMoney(v) {
 	const n = Number(v || 0);
-	const formatted = n.toFixed(2);
+	const formatted = n.toFixed(0);
 	const withSpaces = formatNumberWithSpaces(formatted);
 	return `$${withSpaces}`;
 }
@@ -217,6 +242,12 @@ function formatQty(v) {
 	const n = Number(v || 0);
 	const formatted = Number.isInteger(n) ? n.toString() : n.toFixed(2);
 	return formatNumberWithSpaces(formatted);
+}
+
+function formatWarranty(v) {
+	const n = Number(v);
+	if (!Number.isFinite(n) || n === 0) return '';
+	return `${n} días`;
 }
 
 let html2pdfLoadPromise = null;
