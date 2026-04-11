@@ -976,25 +976,18 @@ async function submit() {
       } catch (e) { createdListaId.value = null; createdListaRaw.value = null; }
 
       // Build a preview object that VentaComprobante can consume.
-      // Prefer server response if it contains ventas/lista, else fall back to the request body + local selection metadata.
-      const serverHasVentas = (responseData && (Array.isArray(responseData.ventas) || Array.isArray(responseData.data) || Array.isArray(responseData.lista) || Array.isArray(responseData.items)));
-      if (serverHasVentas) {
-        // Try to normalize server response shape
-        previewData = responseData;
-      } else {
-        // Use the body we just sent and try to augment with product names from the local `itemsToSend`.
-        const localVentas = (itemsToSend || []).map((v, idx) => {
-          const prodObj = v.productoObj || v.producto || null;
-          const producto = prodObj ? { nombre: prodObj.nombre || prodObj.name || '', codigo: prodObj.codigo || '' , precio: prodObj.precio ?? prodObj.price } : { nombre: v.initialLabel || '' };
-          return Object.assign({}, v, { producto });
-        });
-        previewData = {
-          id_lista_venta: createdListaId.value || null,
-          nota: body.nota || '',
-          fecha: new Date().toISOString(),
-          ventas: localVentas
-        };
-      }
+      // Always use local construction to ensure garantiaDias is included
+      const localVentas = (itemsToSend || []).map((v, idx) => {
+        const prodObj = v.productoObj || v.producto || null;
+        const producto = prodObj ? { nombre: prodObj.nombre || prodObj.name || '', codigo: prodObj.codigo || '', precio: prodObj.precio ?? prodObj.price, garantiaDias: prodObj.garantia_dias ?? prodObj.garantiaDias ?? prodObj.garantia ?? 0 } : { nombre: v.initialLabel || '' };
+        return Object.assign({}, v, { producto });
+      });
+      previewData = {
+        id_lista_venta: createdListaId.value || null,
+        nota: body.nota || '',
+        fecha: new Date().toISOString(),
+        ventas: localVentas
+      };
 
       // Clear UI state and close modal
       ventas.value = [];
