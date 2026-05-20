@@ -92,8 +92,12 @@ const Venta = sequelize.define("venta", {
   id_lista_venta: {
     type: DataTypes.INTEGER,
     allowNull: false,
-  }
-  ,
+  },
+  id_cuentaBancaria: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    field: 'id_cuentaBancaria'
+  },
   cantidad_pagada_transferencia_cup: {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: true,
@@ -204,6 +208,10 @@ Venta.associate = function(models) {
   Venta.belongsTo(models.ListaVenta, {
     foreignKey: 'id_lista_venta',
     as: 'listaVenta'
+  });
+  Venta.belongsTo(models.CuentaBancaria, {
+    foreignKey: 'id_cuentaBancaria',
+    as: 'cuentaBancaria'
   });
 };
 

@@ -50,6 +50,8 @@ const authenticate = require('../helpers/authenticate');
  *                 type: integer
  *               id_usuario:
  *                 type: integer
+ *               id_cuentaBancaria:
+ *                 type: integer
  *               cambioUSD_al_vender:
  *                 type: number
  *                 format: double
@@ -158,6 +160,8 @@ router.get('/Venta/:id', authenticate(), ventaController.getVentaById);
  *                 type: integer
  *               id_usuario:
  *                 type: integer
+ *               id_cuentaBancaria:
+ *                 type: integer
  *               cambioUSD_al_vender:
  *                 type: number
  *                 format: double
@@ -233,6 +237,8 @@ router.delete('/Venta/:id', authenticate(), ventaController.deleteVenta);
  *               nombre_producto:
  *                 type: string
  *               codigo_producto:
+ *                 type: string
+ *               cuenta_bancaria:
  *                 type: string
  *               fecha_hora_min:
  *                 type: string

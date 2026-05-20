@@ -2,6 +2,7 @@ const listaVentaService = require('../services/listaVentaService');
 const productoService = require('../services/productoService');
 const usuarioService = require('../services/usuarioService');
 const servicioService = require('../services/servicioService');
+const cuentaBancariaService = require('../services/cuentaBancariaService');
 
 const getListaVentas = async (req, res) => {
   try {
@@ -57,6 +58,7 @@ const createListaWithVentas = async (req, res) => {
       const v = ventas[i] || {};
       const id_producto = v.id_producto !== undefined ? v.id_producto : null;
       const id_servicio = v.id_servicio !== undefined ? v.id_servicio : null;
+      const id_cuentaBancaria = v.id_cuentaBancaria !== undefined ? v.id_cuentaBancaria : null;
       const id_usuario = v.id_usuario;
       const cantidad = v.cantidad !== undefined ? parseFloat(v.cantidad) : 0;
 
@@ -85,6 +87,11 @@ const createListaWithVentas = async (req, res) => {
       if (id_servicio) {
         const serv = await servicioService.getServicioById(id_servicio);
         if (!serv) return res.status(400).json({ errors: [`Venta[${i}]: servicio no existe`] });
+      }
+
+      if (id_cuentaBancaria !== null && id_cuentaBancaria !== undefined) {
+        const exists = await cuentaBancariaService.cuentaBancariaExists(id_cuentaBancaria);
+        if (!exists) return res.status(400).json({ errors: [`Venta[${i}]: cuenta bancaria no existe`] });
       }
 
       // Validate numeric fields if present

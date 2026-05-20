@@ -3,12 +3,13 @@ const Producto = require("../models/producto");
 const Servicio = require("../models/servicio");
 const Usuario = require("../models/usuario");
 const ListaVenta = require("../models/lista_venta");
+const CuentaBancaria = require("../models/cuenta_bancaria");
 const sequelize = require('../helpers/database');
 const { Op } = require('sequelize');
 
 const getAllVentas = async () => {
   try {
-    return await Venta.findAll({ include: ['producto', 'servicio', 'usuario'] });
+    return await Venta.findAll({ include: ['producto', 'servicio', 'usuario', 'cuentaBancaria'] });
   } catch (error) {
     console.error('Error en getAllVentas:', error);
     if (!error.errors || !Array.isArray(error.errors)) {
@@ -23,7 +24,7 @@ const getAllVentas = async () => {
 
 const getVentaById = async (id) => {
   try {
-    return await Venta.findOne({ where: { id_venta: id }, include: ['producto', 'servicio', 'usuario'] });
+    return await Venta.findOne({ where: { id_venta: id }, include: ['producto', 'servicio', 'usuario', 'cuentaBancaria'] });
   } catch (error) {
     console.error('Error en getVentaById:', error);
     if (!error.errors || !Array.isArray(error.errors)) {
@@ -42,13 +43,15 @@ const filterVentas = async (filters = {}, page = 1, limit = 10) => {
     const include = [
       { model: Producto, as: 'producto', required: false },
       { model: Servicio, as: 'servicio', required: false },
-      { model: Usuario, as: 'usuario', required: false }
+      { model: Usuario, as: 'usuario', required: false },
+      { model: CuentaBancaria, as: 'cuentaBancaria', required: false }
     ];
 
     // Exact matches
     if (filters.id_producto) where.id_producto = filters.id_producto;
     if (filters.id_servicio) where.id_servicio = filters.id_servicio;
     if (filters.id_usuario) where.id_usuario = filters.id_usuario;
+    if (filters.id_cuentaBancaria) where.id_cuentaBancaria = filters.id_cuentaBancaria;
 
     // Product name or code (use include where)
     if (filters.nombre_producto || filters.codigo_producto) {
@@ -56,6 +59,14 @@ const filterVentas = async (filters = {}, page = 1, limit = 10) => {
       include[0].where = {};
       if (filters.nombre_producto) include[0].where.nombre = { [Op.iLike]: `%${filters.nombre_producto}%` };
       if (filters.codigo_producto) include[0].where.codigo = { [Op.iLike]: `%${filters.codigo_producto}%` };
+    }
+
+    if (filters.cuenta || filters.cuenta_bancaria) {
+      const cuentaFilter = filters.cuenta || filters.cuenta_bancaria;
+      include[3].required = true;
+      include[3].where = {
+        cuenta: { [Op.iLike]: `%${cuentaFilter}%` }
+      };
     }
 
     // Fecha range (inclusive for date-only values)
@@ -191,6 +202,22 @@ const servicioExists = async (id) => {
     if (!error.errors || !Array.isArray(error.errors)) {
       const err = new Error(error.message || 'Error interno al verificar servicio');
       err.errors = [error.message || 'Error interno al verificar servicio'];
+      err.status = error.status || 500;
+      throw err;
+    }
+    throw error;
+  }
+};
+
+const cuentaBancariaExists = async (id) => {
+  try {
+    const c = await CuentaBancaria.findOne({ where: { id_cuentaBancaria: id } });
+    return !!c;
+  } catch (error) {
+    console.error('Error en cuentaBancariaExists:', error);
+    if (!error.errors || !Array.isArray(error.errors)) {
+      const err = new Error(error.message || 'Error interno al verificar cuenta bancaria');
+      err.errors = [error.message || 'Error interno al verificar cuenta bancaria'];
       err.status = error.status || 500;
       throw err;
     }
@@ -426,5 +453,6 @@ module.exports = {
   usuarioExists,
   productoExists,
   listaVentaExists,
-  servicioExists
+  servicioExists,
+  cuentaBancariaExists
 };

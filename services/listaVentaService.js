@@ -59,6 +59,7 @@ const createListaWithVentas = async (nota, ventasArray) => {
   const Producto = require('../models/producto');
   const Servicio = require('../models/servicio');
   const Usuario = require('../models/usuario');
+    const CuentaBancaria = require('../models/cuenta_bancaria');
 
   const t = await sequelize.transaction();
   try {
@@ -85,6 +86,7 @@ const createListaWithVentas = async (nota, ventasArray) => {
       }
       const id_producto = v.id_producto !== undefined ? v.id_producto : null;
       const id_servicio = v.id_servicio !== undefined ? v.id_servicio : null;
+      const id_cuentaBancaria = v.id_cuentaBancaria !== undefined ? v.id_cuentaBancaria : null;
       const id_usuario = v.id_usuario;
       const forma_pago = v.forma_pago !== undefined ? v.forma_pago : undefined;
 
@@ -120,6 +122,11 @@ const createListaWithVentas = async (nota, ventasArray) => {
         if (!service) { await t.rollback(); const err = new Error('Servicio no existe'); err.status = 400; err.errors = ['Servicio no existe']; throw err; }
       }
 
+      if (id_cuentaBancaria !== null && id_cuentaBancaria !== undefined) {
+        const cuenta = await CuentaBancaria.findOne({ where: { id_cuentaBancaria }, transaction: t, lock: true });
+        if (!cuenta) { await t.rollback(); const err = new Error('Cuenta bancaria no existe'); err.status = 400; err.errors = ['Cuenta bancaria no existe']; throw err; }
+      }
+
       // Create venta
       const ventaPayload = {
         costo_venta,
@@ -129,6 +136,7 @@ const createListaWithVentas = async (nota, ventasArray) => {
         fecha_hora,
         id_producto,
         id_servicio,
+        id_cuentaBancaria,
         id_usuario,
         id_lista_venta: lista.id_lista_venta
       };

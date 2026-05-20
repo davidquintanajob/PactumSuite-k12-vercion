@@ -222,6 +222,7 @@ const entradaRoutes = require("./routes/entradaRouts");
 const salidaRoutes = require("./routes/salidaRouts");
 const ventaRoutes = require("./routes/ventaRouts");
 const listaVentaRoutes = require("./routes/listaVentaRouts");
+const cuentaBancariaRoutes = require("./routes/cuentaBancariaRouts");
 const retiroRoutes = require("./routes/retiroRouts");
 const configRoutes = require("./routes/configRouts");
 
@@ -242,6 +243,7 @@ app.use("/", entradaRoutes);
 app.use("/", salidaRoutes);
 app.use("/", ventaRoutes);
 app.use("/", listaVentaRoutes);
+app.use("/", cuentaBancariaRoutes);
 app.use("/", retiroRoutes);
 app.use("/", configRoutes);
 
@@ -265,6 +267,7 @@ const Salida = require("./models/salida.js");
 const Venta = require("./models/venta.js");
 const Retiro = require("./models/retiro.js");
 const ListaVenta = require("./models/lista_venta.js");
+const CuentaBancaria = require("./models/cuenta_bancaria.js");
 
 // Verificación de modelos cargados (DEBUG)
 console.log("Modelos registrados en Sequelize:", Object.keys(sequelize.models));
@@ -286,6 +289,7 @@ function setupRelations() {
       Servicio,
       Producto,
       ListaVenta,
+      CuentaBancaria,
       FacturaProducto,
       Entrada,
       Salida,
@@ -309,6 +313,7 @@ function setupRelations() {
     Factura.associate(models);
     Servicio.associate(models);
     ListaVenta.associate(models);
+    CuentaBancaria.associate(models);
     Venta.associate(models);
     Entrada.associate(models);
     Salida.associate(models);

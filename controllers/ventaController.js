@@ -27,7 +27,7 @@ const getVentaById = async (req, res) => {
 };
 
 const createVenta = async (req, res) => {
-  const { costo_venta, precio_original_venta, precio_cobrado, cantidad, fecha_hora, id_producto, id_servicio, id_usuario, id_lista_venta, forma_pago, cambioUSD_al_vender, cantidad_pagada_transferencia_cup } = req.body || {};
+  const { costo_venta, precio_original_venta, precio_cobrado, cantidad, fecha_hora, id_producto, id_servicio, id_usuario, id_lista_venta, id_cuentaBancaria, forma_pago, cambioUSD_al_vender, cantidad_pagada_transferencia_cup } = req.body || {};
   const errors = [];
 
   // id_usuario obligatorio
@@ -44,6 +44,14 @@ const createVenta = async (req, res) => {
   } else {
     const idListaNum = parseInt(id_lista_venta, 10);
     if (Number.isNaN(idListaNum) || idListaNum <= 0) errors.push('id_lista_venta debe ser un entero positivo');
+  }
+
+  // id_cuentaBancaria opcional
+  if (id_cuentaBancaria !== undefined && id_cuentaBancaria !== null && id_cuentaBancaria !== '') {
+    const cuentaBancariaNum = parseInt(id_cuentaBancaria, 10);
+    if (Number.isNaN(cuentaBancariaNum) || cuentaBancariaNum <= 0) {
+      errors.push('id_cuentaBancaria debe ser un entero positivo');
+    }
   }
 
   // Al menos id_producto o id_servicio
@@ -126,6 +134,13 @@ const createVenta = async (req, res) => {
       if (!sOk) return res.status(400).json({ errors: ["El servicio especificado no existe"] });
     }
 
+    if (id_cuentaBancaria !== undefined && id_cuentaBancaria !== null && id_cuentaBancaria !== '') {
+      const idCuentaNum = parseInt(id_cuentaBancaria, 10);
+      if (Number.isNaN(idCuentaNum) || idCuentaNum <= 0) return res.status(400).json({ errors: ["id_cuentaBancaria debe ser un entero positivo"] });
+      const cuentaOk = await ventaService.cuentaBancariaExists(idCuentaNum);
+      if (!cuentaOk) return res.status(400).json({ errors: ["La cuenta bancaria especificada no existe"] });
+    }
+
     // verificar existencia de lista
     const idListaNum = parseInt(id_lista_venta, 10);
     const listaOk = await ventaService.listaVentaExists(idListaNum);
@@ -140,10 +155,11 @@ const createVenta = async (req, res) => {
       id_producto: id_producto !== undefined ? id_producto : null,
       id_servicio: id_servicio !== undefined ? id_servicio : null,
       id_usuario: idUsuarioNum,
-        id_lista_venta: idListaNum
+      id_lista_venta: idListaNum,
+      id_cuentaBancaria: id_cuentaBancaria !== undefined ? id_cuentaBancaria : null,
     };
 
-      if (cantidad_pagada_transferencia_cup !== undefined) payload.cantidad_pagada_transferencia_cup = cantidad_pagada_transferencia_cup;
+    if (cantidad_pagada_transferencia_cup !== undefined) payload.cantidad_pagada_transferencia_cup = cantidad_pagada_transferencia_cup;
 
     if (cambioUSD_al_vender !== undefined) payload.cambioUSD_al_vender = cambioUSD_al_vender;
     if (forma_pago !== undefined) payload.forma_pago = forma_pago;
@@ -160,7 +176,7 @@ const createVenta = async (req, res) => {
 
 const updateVenta = async (req, res) => {
   const { id } = req.params;
-  const { costo_venta, precio_original_venta, precio_cobrado, cantidad, fecha_hora, id_producto, id_servicio, id_usuario, id_lista_venta, forma_pago, cambioUSD_al_vender, cantidad_pagada_transferencia_cup } = req.body || {};
+  const { costo_venta, precio_original_venta, precio_cobrado, cantidad, fecha_hora, id_producto, id_servicio, id_usuario, id_lista_venta, id_cuentaBancaria, forma_pago, cambioUSD_al_vender, cantidad_pagada_transferencia_cup } = req.body || {};
   const errors = [];
 
   // No permitir ambos simultáneamente
@@ -231,6 +247,13 @@ const updateVenta = async (req, res) => {
       if (!usuarioOk) return res.status(400).json({ errors: ["El usuario especificado no existe"] });
     }
 
+    if (id_cuentaBancaria !== undefined && id_cuentaBancaria !== null && id_cuentaBancaria !== '') {
+      const idCuentaNum = parseInt(id_cuentaBancaria, 10);
+      if (Number.isNaN(idCuentaNum) || idCuentaNum <= 0) return res.status(400).json({ errors: ["id_cuentaBancaria debe ser un entero positivo"] });
+      const cuentaOk = await ventaService.cuentaBancariaExists(idCuentaNum);
+      if (!cuentaOk) return res.status(400).json({ errors: ["La cuenta bancaria especificada no existe"] });
+    }
+
     if (id_lista_venta !== undefined) {
       const idListaNum = parseInt(id_lista_venta, 10);
       if (Number.isNaN(idListaNum) || idListaNum <= 0) return res.status(400).json({ errors: ["id_lista_venta debe ser un entero positivo"] });
@@ -262,6 +285,7 @@ const updateVenta = async (req, res) => {
     if (id_servicio !== undefined) payload.id_servicio = id_servicio;
     if (id_usuario !== undefined) payload.id_usuario = id_usuario;
     if (id_lista_venta !== undefined) payload.id_lista_venta = id_lista_venta;
+    if (id_cuentaBancaria !== undefined) payload.id_cuentaBancaria = id_cuentaBancaria;
     if (forma_pago !== undefined) payload.forma_pago = forma_pago;
     if (cambioUSD_al_vender !== undefined) payload.cambioUSD_al_vender = cambioUSD_al_vender;
 
