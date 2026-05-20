@@ -19,23 +19,23 @@
 
       <teleport to="body" v-if="errorBanner || loadingBanner">
         <div class="fixed inset-0 z-[9999] flex items-center justify-center pointer-events-none">
-          <div class="w-full max-w-xl pointer-events-auto px-4">
-            <MessageBanner
-              v-if="errorBanner"
-              :title="errorBanner.title || 'Error'"
-              :description="errorBanner.description || ''"
-              :type="errorBanner.type || 'error'"
-              @close="clearBanners"
-            />
-            <MessageBanner
-              v-else
-              :title="loadingBanner.title || 'Cargando'"
-              :description="loadingBanner.description || ''"
-              :type="loadingBanner.type || 'warning'"
-              :persistent="true"
-              @close="clearBanners"
-            />
-          </div>
+          <MessageBanner
+            v-if="errorBanner"
+            :title="errorBanner.title || 'Error'"
+            :description="errorBanner.description || ''"
+            :type="errorBanner.type || 'error'"
+            @close="clearBanners"
+            class="pointer-events-auto"
+          />
+          <MessageBanner
+            v-else
+            :title="loadingBanner.title || 'Cargando'"
+            :description="loadingBanner.description || ''"
+            :type="loadingBanner.type || 'warning'"
+            :persistent="true"
+            @close="clearBanners"
+            class="pointer-events-auto"
+          />
         </div>
       </teleport>
 
@@ -181,6 +181,20 @@
             <div class="text-sm text-gray-600">Usuario: {{ currentUsuarioNombre || '-' }}</div>
           </div>
 
+          <!-- Select para cuentas de transferencia (visible solo para transferencias) -->
+          <div v-if="formaPago === 'Transferencia CUP' || formaPago === 'Efectivo y Transferencia'" class="mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-1">Cuenta para Transferencia</label>
+            <div class="w-full max-w-3xl">
+              <SelectSearch
+                :options="optionsForSelect"
+                :labelKey="optionLabelFn"
+                valueKey="id_cuentaBancaria"
+                v-model="selectedCuentaBancariaId"
+                placeholder="Seleccionar cuenta para transferencia..."
+              />
+            </div>
+          </div>
+
           <!-- Sumatorio de elementos seleccionados (producto seleccionado) -->
           <div class="mt-3">
             <div class="text-sm font-medium text-gray-700">Total a cobrar</div>
@@ -247,6 +261,7 @@
 <script setup>
 import { ref, onMounted, computed, watch, onUnmounted, nextTick, h } from 'vue';
 import SelectSearchAPI from './SelectSearchAPI.vue';
+import SelectSearch from './SelectSearch.vue';
 import MessageBanner from './MessageBanner.vue';
 import ConfirmBanner from './ConfirmBanner.vue';
 const config = useRuntimeConfig();
@@ -308,6 +323,80 @@ function loadCambioMoneda() {
 const form = ref({
   fecha: '' // Formato YYYY-MM-DD
 });
+
+// Cuentas bancarias con ventas del mes (para selección de transferencia)
+const cuentasVentasMes = ref([]);
+const selectedCuentaBancariaId = ref(null);
+
+const optionLabelFn = (opt) => {
+  if (!opt) return '';
+  const ap = opt.apodo || '-';
+  const c = opt.cuenta || '-';
+  const mv = formatMoney(opt.montoVentasMes || 0);
+  return `${ap} — ${c} — ${mv}`;
+};
+
+const fetchCuentasVentasMes = async () => {
+  try {
+    const today = new Date().toISOString().split('T')[0];
+    const token = localStorage.getItem('token');
+    const resp = await fetch(`${config.public.backendHost}/CuentaBancaria/ventasMes/${today}`, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json', 'Authorization': token }
+    });
+    if (!resp.ok) {
+      console.warn('No se pudieron cargar cuentas ventasMes', resp.status);
+      cuentasVentasMes.value = [];
+      return;
+    }
+    const data = await resp.json().catch(() => null);
+    // data puede ser array o { data: [...] }
+    const arr = Array.isArray(data) ? data : (data && data.data ? data.data : []);
+    cuentasVentasMes.value = arr.map(a => ({
+      id_cuentaBancaria: a.id_cuentaBancaria,
+      cuenta: a.cuenta,
+      apodo: a.apodo,
+      limite: Number(a.limite) || 0,
+      prioridad: Number(a.prioridad) || 0,
+      montoVentasMes: Number(a.montoVentasMes) || 0
+    }));
+  } catch (e) {
+    console.error('fetchCuentasVentasMes error', e);
+    cuentasVentasMes.value = [];
+  }
+};
+
+// Amount to consider for selecting account
+const amountToMatch = computed(() => {
+  if (formaPago.value === 'Transferencia CUP') return Number(totalSeleccionado.value || 0);
+  if (formaPago.value === 'Efectivo y Transferencia') return Number(totalPagadoTransferencia.value || 0);
+  return 0;
+});
+
+// Filtrar cuentas que tienen espacio disponible (limite - montoVentasMes) >= amountToMatch
+const optionsForSelect = computed(() => {
+  const amt = Number(amountToMatch.value || 0);
+  return cuentasVentasMes.value.filter(c => ((Number(c.limite || 0) - Number(c.montoVentasMes || 0)) >= amt));
+});
+
+// Seleccionar automáticamente la cuenta con mayor prioridad cuando cambian cuentas o monto
+watch([optionsForSelect, amountToMatch, formaPago], () => {
+  if (!(formaPago.value === 'Transferencia CUP' || formaPago.value === 'Efectivo y Transferencia')) {
+    selectedCuentaBancariaId.value = null;
+    return;
+  }
+  const opts = optionsForSelect.value || [];
+  if (!opts.length) {
+    selectedCuentaBancariaId.value = null;
+    return;
+  }
+  // elegir el de mayor prioridad (mayor número)
+  let chosen = opts[0];
+  for (const o of opts) {
+    if (Number(o.prioridad) > Number(chosen.prioridad)) chosen = o;
+  }
+  selectedCuentaBancariaId.value = chosen.id_cuentaBancaria;
+}, { immediate: true });
 // -------------------------------------
 
 function loadZXing() {
@@ -904,18 +993,27 @@ async function submit() {
 
     const body = {
       nota: notaVenta.value || '',
-      ventas: itemsToSend.map(v => ({
-        id_producto: Number(v.id_producto),
-        id_usuario: id_usuario,
-        cambioUSD_al_vender: cambioMoneda.value,
-        cantidad: Number(v.cantidad) || 0,
-        forma_pago: formaPago.value,
-        cantidad_pagada_transferencia_cup: (formaPago.value === 'Efectivo y Transferencia') ? (Number(v.cantidad_pagada_transferencia_cup) || 0) : 0,
-        costo_venta: v.productoObj ? Number(v.productoObj.costo || 0) : Number(v.costo_venta || 0),
-        precio_original_venta: v.productoObj ? Number(v.productoObj.precio || 0) : Number(v.precio_original_venta || 0),
-        precio_cobrado: Number(v.precio_cobrado) || 0,
-        fecha_hora: fechaHoraStr  // ← aquí se usa la nueva fecha/hora
-      }))
+      ventas: itemsToSend.map(v => {
+        const ventaObj = {
+          id_producto: Number(v.id_producto),
+          id_usuario: id_usuario,
+          cambioUSD_al_vender: cambioMoneda.value,
+          cantidad: Number(v.cantidad) || 0,
+          forma_pago: formaPago.value,
+          cantidad_pagada_transferencia_cup: (formaPago.value === 'Efectivo y Transferencia') ? (Number(v.cantidad_pagada_transferencia_cup) || 0) : 0,
+          costo_venta: v.productoObj ? Number(v.productoObj.costo || 0) : Number(v.costo_venta || 0),
+          precio_original_venta: v.productoObj ? Number(v.productoObj.precio || 0) : Number(v.precio_original_venta || 0),
+          precio_cobrado: Number(v.precio_cobrado) || 0,
+          fecha_hora: fechaHoraStr
+        };
+        // Agregar id_cuentaBancaria solo si la forma de pago es transferencia
+        if (formaPago.value === 'Transferencia CUP' || formaPago.value === 'Efectivo y Transferencia') {
+          if (selectedCuentaBancariaId.value) {
+            ventaObj.id_cuentaBancaria = Number(selectedCuentaBancariaId.value);
+          }
+        }
+        return ventaObj;
+      })
     };
     console.log(JSON.stringify(body,null,2));
     
@@ -924,6 +1022,8 @@ async function submit() {
     loadingBanner.value = { title: 'Creando ventas', description: 'Enviando datos al servidor...', type: 'info' };
     
     try {
+      console.log(JSON.stringify(body,null,2));
+      
       const resp = await fetch(`${config.public.backendHost}/ListaVenta/createWithVentas`, {
         method: 'POST',
         headers: {
@@ -1113,6 +1213,11 @@ watch(() => props.modelValue, (val) => {
       }
     }
     // ------------------------------------------------
+
+    // Cargar cuentas bancarias con ventas del mes cuando se abre el modal
+    try {
+      fetchCuentasVentasMes();
+    } catch (e) { console.warn('fetchCuentasVentasMes failed', e); }
 
     // If editing or viewing and we have initialData, populate fields
     if ((props.mode === 'edit' || props.mode === 'view') && props.initialData) {

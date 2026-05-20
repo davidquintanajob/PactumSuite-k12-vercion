@@ -161,6 +161,7 @@ const options = [
     { label: "Salidas", src: "/ventas.png", link: "/salidas", roles: ["Administrador", "Comercial", "Invitado", "Vendedor"] },
     { label: "Facturas", src: "/Facturas.png", link: "/facturas", roles: ["Administrador", "Comercial", "Invitado"] },
     { label: "Servicios", src: "/Servicios.png", link: "/servicios", roles: ["Administrador", "Comercial", "Invitado"] },
+    { label: "Cuentas Bancarias", src: "/libreta-de-depositos.png", link: "/cuentas-bancarias", roles: ["Administrador", "Comercial"] },
     //{ label: "Ofertas", src: "/Ofertas.png", link: "/ofertas", roles: ALL_ROLES },
     { label: "Tipos de Contratos", src: "/firmar.png", link: "/tipos-contratos", roles: ["Administrador", "Comercial"] },
     { label: "Usuario", src: "/usuarios.png", link: "/usuarios", roles: ["Administrador"] },
