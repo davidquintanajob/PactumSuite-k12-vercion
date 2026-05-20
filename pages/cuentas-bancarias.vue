@@ -46,13 +46,14 @@
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Límite</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Prioridad</th>
                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ventas (mes)</th>
+                <th v-if="!isInvitado" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Acciones</th>
               </tr>
             </thead>
             <!-- Cuerpo de la tabla -->
             <tbody class="divide-y divide-gray-200">
               <!-- Estado de carga -->
               <tr v-if="isLoading">
-                <td colspan="5" class="px-6 py-4 text-center">
+                <td :colspan="isInvitado ? 5 : 6" class="px-6 py-4 text-center">
                   <div class="flex justify-center items-center">
                     <svg class="animate-spin h-5 w-5 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                       <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
@@ -69,10 +70,26 @@
                 <td class="px-6 py-4 text-sm text-gray-900">{{ formatCurrency(item.limite) }}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{{ item.prioridad }}</td>
                 <td class="px-6 py-4 text-sm text-gray-900">{{ formatCurrency(item.montoVentasMes || 0) }}</td>
+                <td v-if="!isInvitado" class="px-6 py-4 text-sm text-gray-900 space-x-2">
+                  <button
+                    type="button"
+                    @click="editarCuentaBancaria(item)"
+                    class="px-3 py-1 bg-accent text-neutral rounded-lg hover:bg-accent/90 focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    @click="deleteCuentaBancaria(item)"
+                    class="px-3 py-1 bg-danger text-neutral rounded-lg hover:bg-danger/90 focus:outline-none focus:ring-2 focus:ring-danger"
+                  >
+                    Eliminar
+                  </button>
+                </td>
               </tr>
               <!-- Mensaje cuando no hay datos -->
               <tr v-else>
-                <td :colspan="5" class="px-6 py-4 text-center text-sm text-gray-500">
+                <td :colspan="isInvitado ? 5 : 6" class="px-6 py-4 text-center text-sm text-gray-500">
                   No hay cuentas bancarias disponibles
                 </td>
               </tr>
