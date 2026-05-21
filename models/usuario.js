@@ -31,6 +31,10 @@ const Usuario = sequelize.define("usuario", {
       }
     }
   },
+  telefono: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
   cargo: {
     type: DataTypes.STRING,
     allowNull: false,

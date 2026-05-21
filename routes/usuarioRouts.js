@@ -31,6 +31,7 @@ const authenticate = require("../helpers/authenticate");
  *             rol: "Comercial"
  *             activo: true
  *             carnet_identidad: "01234567890"
+ *             telefono: "3101234567"
  *     responses:
  *       201:
  *         description: Usuario creado exitosamente.
@@ -112,6 +113,9 @@ router.get("/Usuario",authenticate("Administrador"), usuarioController.getUsuari
  *                 activo:
  *                   type: boolean
  *                   description: Indica si el usuario está activo.
+ *                 telefono:
+ *                   type: string
+ *                   description: Teléfono del usuario.
  *                 carnet_identidad:
  *                   type: string
  *                   description: Carnet de identidad (exactamente 11 dígitos numéricos).
@@ -150,6 +154,7 @@ router.get("/Usuario/:id", authenticate(), usuarioController.getUsuarioById);
  *             contrasenna: "nueva_password"
  *             rol: "comercial"
  *             activo: true
+ *             telefono: "3101234567"
  *     responses:
  *       200:
  *         description: Usuario actualizado exitosamente.
@@ -177,6 +182,9 @@ router.get("/Usuario/:id", authenticate(), usuarioController.getUsuarioById);
  *                 activo:
  *                   type: boolean
  *                   description: Indica si el usuario está activo.
+ *                 telefono:
+ *                   type: string
+ *                   description: Teléfono del usuario.
  *             example:
  *               id: 1
  *               nombre: "Nombre Actualizado"
@@ -184,7 +192,8 @@ router.get("/Usuario/:id", authenticate(), usuarioController.getUsuarioById);
  *               cargo: "Cargo Actualizado"
  *               rol: "comercial"
  *               activo: true
- *             carnet_identidad: "01234567890"
+ *               telefono: "3101234567"
+ *               carnet_identidad: "01234567890"
  *       400:
  *         description: Datos de entrada inválidos.
  *       404:
@@ -338,12 +347,16 @@ router.post("/Usuario/changePassword", authenticate(), usuarioController.changeP
  *               carnet_identidad:
  *                 type: string
  *                 description: Carnet de identidad (exactamente 11 dígitos) para filtrar.
+ *               telefono:
+ *                 type: string
+ *                 description: Teléfono del usuario para filtrar.
  *             example:
  *               nombre: "Usuario de Ejemplo"
  *               nombre_usuario: "ejemplo_user"
  *               cargo: "Desarrollador"
  *               rol: "comercial"
  *               carnet_identidad: "01234567890"
+ *               telefono: "3101234567"
  *     responses:
  *       200:
  *         description: Lista de usuarios filtrados obtenida correctamente.
@@ -373,6 +386,9 @@ router.post("/Usuario/changePassword", authenticate(), usuarioController.changeP
  *                   activo:
  *                     type: boolean
  *                     description: Indica si el usuario está activo.
+ *                   telefono:
+ *                     type: string
+ *                     description: Teléfono del usuario.
  *       400:
  *         description: Datos de entrada inválidos.
  *       500:

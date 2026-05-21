@@ -52,7 +52,7 @@ const getUsuarioById = async (req, res) => {
  * Crear un nuevo usuario
  */
 const createUsuario = async (req, res) => {
-  const { nombre, nombre_usuario, cargo, contrasenna, rol, carnet_identidad } = req.body;
+  const { nombre, nombre_usuario, cargo, contrasenna, rol, carnet_identidad, telefono } = req.body;
   const errors = [];
 
   // Validar campos requeridos
@@ -147,6 +147,7 @@ const createUsuario = async (req, res) => {
     contrasenna: hashedPassword,
     rol,
     carnet_identidad,
+    telefono: telefono === undefined ? null : telefono,
     activo: true
   };
   
@@ -161,7 +162,8 @@ const createUsuario = async (req, res) => {
         cargo: newUsuario.cargo,
         rol: newUsuario.rol,
         activo: newUsuario.activo,
-        carnet_identidad: newUsuario.carnet_identidad
+        carnet_identidad: newUsuario.carnet_identidad,
+        telefono: newUsuario.telefono
       }
     });
   } catch (error) {
@@ -177,15 +179,15 @@ const createUsuario = async (req, res) => {
  */
 const updateUsuario = async (req, res) => {
   const { id } = req.params;
-  const { nombre, nombre_usuario, cargo, contrasenna, rol, activo, carnet_identidad } = req.body;
+  const { nombre, nombre_usuario, cargo, contrasenna, rol, activo, carnet_identidad, telefono } = req.body;
   
     // Validar que se proporcione al menos un campo para actualizar
-    if (!nombre && !nombre_usuario && !cargo && !contrasenna && !rol && !activo && !carnet_identidad) {
-        return res.status(400).json({ errors: ["Se debe proporcionar al menos un campo para actualizar: nombre, nombre_usuario, cargo, contrasenna, rol, activo o carnet_identidad"] });
+    if (!nombre && !nombre_usuario && !cargo && !contrasenna && !rol && !activo && !carnet_identidad && telefono === undefined) {
+        return res.status(400).json({ errors: ["Se debe proporcionar al menos un campo para actualizar: nombre, nombre_usuario, cargo, contrasenna, rol, activo, carnet_identidad o telefono"] });
     }
 
-    // Validar que el rol de usuario sea correcto
-    if (rol !== "Administrador" && rol !== "Comercial" && rol !== "Invitado" && rol !== "Vendedor") {
+    // Validar que el rol de usuario sea correcto si se proporciona
+    if (rol !== undefined && rol !== "Administrador" && rol !== "Comercial" && rol !== "Invitado" && rol !== "Vendedor") {
       return res.status(400).json({ errors: ["El rol de usuario debe ser Administrador, Vendedor, Comercial o Invitado"] });
     }
     
@@ -238,8 +240,12 @@ const updateUsuario = async (req, res) => {
         updatedUserData.rol = rol;
       }
   
-      if (activo) {
+      if (activo !== undefined) {
         updatedUserData.activo = activo;
+      }
+
+      if (telefono !== undefined) {
+        updatedUserData.telefono = telefono;
       }
   
       // Actualizar el usuario
@@ -347,7 +353,8 @@ const login = async (req, res) => {
         id_usuario: usuario.id_usuario,
         nombre: usuario.nombre, // Incluir nombre
         nombre_usuario: usuario.nombre_usuario,
-        rol: usuario.rol // Incluir rol
+        rol: usuario.rol, // Incluir rol
+        telefono: usuario.telefono
         // Eliminar email si no es necesario en la respuesta
       },
       token: token,
@@ -367,7 +374,7 @@ const login = async (req, res) => {
  * Filtrar usuarios por múltiples criterios
  */
 const filterUsuarios = async (req, res) => {
-  const { nombre, nombre_usuario, cargo, rol, carnet_identidad } = req.body;
+  const { nombre, nombre_usuario, cargo, rol, carnet_identidad, telefono } = req.body;
 
   // Construir el objeto de criterios de filtro
   const filterCriteria = {};
@@ -385,6 +392,9 @@ const filterUsuarios = async (req, res) => {
   }
   if (carnet_identidad) {
     filterCriteria.carnet_identidad = carnet_identidad;
+  }
+  if (telefono) {
+    filterCriteria.telefono = telefono;
   }
 
   try {
