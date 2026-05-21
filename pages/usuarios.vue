@@ -197,6 +197,7 @@
     { key: 'carnet_identidad', label: 'Carnet Identidad' },
     { key: 'nombre_usuario', label: 'Nombre de Usuario' },
     { key: 'cargo', label: 'Cargo' },
+    { key: 'telefono', label: 'Teléfono' },
     { key: 'rol', label: 'Rol' },
     { 
       key: 'activo', 
@@ -526,6 +527,7 @@
       'Nombre': item.nombre,
       'Usuario': item.nombre_usuario,
       'Carnet Identidad': item.carnet_identidad || '',
+      'Teléfono': item.telefono || '',
       'Rol': item.rol
     }));
     const worksheet = XLSX.utils.json_to_sheet(exportData);

@@ -196,23 +196,35 @@
           </div>
 
           <!-- Sumatorio de elementos seleccionados (producto seleccionado) -->
-          <div class="mt-3">
-            <div class="text-sm font-medium text-gray-700">Total a cobrar</div>
-            <div class="flex flex-wrap items-center gap-4 mt-1">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-semibold">CUP</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  v-model.number="totalEditable"
-                  @change="onTotalEditableChange"
-                  :disabled="isViewMode"
-                  class="w-32 px-2 py-1 rounded border text-right text-lg font-bold"
-                />
+          <div class="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px] items-start">
+            <div>
+              <div class="text-sm font-medium text-gray-700">Total a cobrar</div>
+              <div class="flex flex-wrap items-center gap-4 mt-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-semibold">CUP</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    v-model.number="totalEditable"
+                    @change="onTotalEditableChange"
+                    :disabled="isViewMode"
+                    class="w-32 px-2 py-1 rounded border text-right text-lg font-bold"
+                  />
+                </div>
+                <div class="text-sm font-medium text-gray-700">
+                  USD: {{ formatMoney(totalEditable / cambioMoneda) }}
+                </div>
               </div>
-              <div class="text-sm font-medium text-gray-700">
-                USD: {{ formatMoney(totalEditable / cambioMoneda) }}
+            </div>
+            <div v-if="formaPago === 'Transferencia CUP' || formaPago === 'Efectivo y Transferencia'" class="rounded-lg border border-gray-200 bg-gray-50 p-3">
+              <div class="text-sm font-medium text-gray-700 mb-2">QR Transfermovil</div>
+              <div class="flex items-center justify-center min-h-[160px]">
+                <img v-if="transferQrImageSrc" :src="transferQrImageSrc" alt="QR Transfermovil" class="w-40 h-40 object-contain" />
+                <div v-else class="text-xs text-gray-500 text-center">
+                  Selecciona una cuenta de transferencia y asegúrate de que el usuario tenga teléfono.
+                </div>
               </div>
+              <div v-if="transferQrData" class="mt-3 text-xs text-gray-600 break-all">{{ transferQrData }}</div>
             </div>
           </div>
 
@@ -332,9 +344,71 @@ const optionLabelFn = (opt) => {
   if (!opt) return '';
   const ap = opt.apodo || '-';
   const c = opt.cuenta || '-';
-  const mv = formatMoney(opt.montoVentasMes || 0);
-  return `${ap} — ${c} — ${mv}`;
+  const available = Number(opt.limite || 0) - Number(opt.montoVentasMes || 0);
+  return `${ap} — ${c} — ${formatMoney(available)}`;
 };
+
+const usuarioTelefono = ref('');
+const selectedCuentaBancaria = computed(() => {
+  return cuentasVentasMes.value.find(c => String(c.id_cuentaBancaria) === String(selectedCuentaBancariaId.value)) || null;
+});
+const transferQrData = computed(() => {
+  if (!selectedCuentaBancaria.value || !usuarioTelefono.value) return '';
+  const cuentaClean = String(selectedCuentaBancaria.value.cuenta || '').replace(/[^0-9]/g, '');
+  const telefonoClean = String(usuarioTelefono.value || '').replace(/[^0-9]/g, '');
+  if (!cuentaClean || !telefonoClean) return '';
+  return `TRANSFERMOVIL_ETECSA,TRANSFERENCIA,${cuentaClean},${telefonoClean}`;
+});
+const transferQrImageSrc = computed(() => {
+  if (!transferQrData.value) return '';
+  return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(transferQrData.value)}`;
+});
+
+watch([selectedCuentaBancariaId, usuarioTelefono, transferQrData], () => {
+  console.log('[VentaModalSell] QR debug', {
+    selectedCuentaBancariaId: selectedCuentaBancariaId.value,
+    selectedCuentaBancaria: selectedCuentaBancaria.value,
+    usuarioTelefono: usuarioTelefono.value,
+    transferQrData: transferQrData.value,
+    transferQrImageSrc: transferQrImageSrc.value
+  });
+}, { immediate: true });
+
+function extractPhoneFromObject(obj) {
+  if (!obj || typeof obj !== 'object') return '';
+  const phoneKeys = [
+    'telefono', 'phone', 'telefono_usuario', 'num_telefono', 'celular', 'mobile', 'telefono_celular', 'telefonoMovil', 'telefono_movil', 'numero_telefono', 'numeroTelefono'
+  ];
+  for (const key of phoneKeys) {
+    if (typeof obj[key] === 'string' && obj[key].trim()) return obj[key].trim();
+    if (typeof obj[key] === 'number') return String(obj[key]);
+  }
+  for (const value of Object.values(obj)) {
+    if (value && typeof value === 'object') {
+      const nested = extractPhoneFromObject(value);
+      if (nested) return nested;
+    }
+  }
+  return '';
+}
+
+function loadUsuarioTelefono() {
+  try {
+    const raw = localStorage.getItem('user') || localStorage.getItem('usuario');
+    console.log('[VentaModalSell] loadUsuarioTelefono raw localStorage', raw);
+    if (!raw) {
+      usuarioTelefono.value = '';
+      console.log('[VentaModalSell] no user data found in localStorage');
+      return;
+    }
+    const u = JSON.parse(raw);
+    usuarioTelefono.value = extractPhoneFromObject(u) || '';
+    console.log('[VentaModalSell] extracted usuarioTelefono', usuarioTelefono.value, 'from user object', u);
+  } catch (e) {
+    usuarioTelefono.value = '';
+    console.error('[VentaModalSell] loadUsuarioTelefono error', e);
+  }
+}
 
 const fetchCuentasVentasMes = async () => {
   try {
@@ -1127,6 +1201,7 @@ onMounted(() => {
   addVenta();
   // 🔁 Cargar el cambio de moneda al montar el componente
   loadCambioMoneda();
+  loadUsuarioTelefono();
   try {
     const raw = localStorage.getItem('user') || localStorage.getItem('usuario');
     if (raw) {
@@ -1218,6 +1293,7 @@ watch(() => props.modelValue, (val) => {
     try {
       fetchCuentasVentasMes();
     } catch (e) { console.warn('fetchCuentasVentasMes failed', e); }
+    loadUsuarioTelefono();
 
     // If editing or viewing and we have initialData, populate fields
     if ((props.mode === 'edit' || props.mode === 'view') && props.initialData) {

@@ -69,6 +69,19 @@
             />
           </div>
 
+          <!-- Teléfono -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Teléfono</label>
+            <input
+              v-model="formData.telefono"
+              type="text"
+              class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              :readonly="props.isViewing"
+              :disabled="props.isViewing || isLoading"
+              placeholder="Ingrese el teléfono"
+            />
+          </div>
+
           <!-- Rol -->
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Rol</label>
@@ -212,6 +225,7 @@ const formData = ref({
   nombre: '',
   nombre_usuario: '',
   cargo: '',
+  telefono: '',
   rol: '',
   contrasenna: '',
   activo: true
@@ -226,12 +240,14 @@ watch(() => props.usuario, (newUsuario) => {
     formData.value = { ...newUsuario };
     formData.value.contrasenna = '';
     if (typeof formData.value.carnet_identidad === 'undefined') formData.value.carnet_identidad = '';
+    if (typeof formData.value.telefono === 'undefined') formData.value.telefono = '';
     if (typeof formData.value.activo === 'undefined') formData.value.activo = true;
   } else {
     formData.value = {
       nombre: '',
       nombre_usuario: '',
       cargo: '',
+      telefono: '',
       rol: '',
       carnet_identidad: '',
       contrasenna: '',
