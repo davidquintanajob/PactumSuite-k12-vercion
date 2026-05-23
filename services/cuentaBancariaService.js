@@ -83,7 +83,9 @@ const getCuentaBancariasConVentasMensuales = async (fecha) => {
         [
           sequelize.fn(
             'COALESCE',
-            sequelize.fn('SUM', sequelize.literal('"ventas"."precio_cobrado" * "ventas"."cantidad"')),
+            sequelize.fn('SUM', sequelize.literal(
+              'CASE WHEN "ventas"."forma_pago" = \'Transferencia CUP\' THEN "ventas"."precio_cobrado" * "ventas"."cantidad" WHEN "ventas"."forma_pago" = \'Efectivo y Transferencia\' THEN "ventas"."cantidad_pagada_transferencia_cup" ELSE 0 END'
+            )),
             0
           ),
           'montoVentasMes'
