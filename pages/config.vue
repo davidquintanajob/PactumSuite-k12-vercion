@@ -186,6 +186,15 @@ const config = useRuntimeConfig()
 import Navbar from '@/components/Navbar.vue'
 import Modal from '@/components/Modal.vue'
 
+const getAuthHeaders = () => {
+  const token = localStorage.getItem('token')
+
+  return {
+    ...(token ? { Authorization: token } : {}),
+    Accept: 'application/json'
+  }
+}
+
 const cambio = ref('')
 const saving = ref(false)
 const currentUsdRate = ref(null)
@@ -208,7 +217,9 @@ onMounted(async () => {
   fetchExchangeRate()
 
   try {
-    const response = await fetch(`${config.public.backendHost}/config`)
+    const response = await fetch(`${config.public.backendHost}/config`, {
+      headers: getAuthHeaders()
+    })
     if (!response.ok) {
       console.warn('No se pudo obtener la configuración desde ' + `${config.public.backendHost}/config`)
       return
@@ -225,7 +236,9 @@ onMounted(async () => {
 const fetchExchangeRate = async () => {
   loadingRate.value = true
   try {
-    const response = await fetch(`${config.public.backendHost}/exchange-rate`)
+    const response = await fetch(`${config.public.backendHost}/exchange-rate`, {
+      headers: getAuthHeaders()
+    })
     if (!response.ok) {
       console.warn('No se pudo obtener la tasa desde ' + `${config.public.backendHost}/exchange-rate`)
       return
@@ -311,7 +324,9 @@ const updateProductPrices = async (selectedCurrency) => {
   updateErrors.value = []
 
   try {
-    const productsResponse = await fetch(`${config.public.backendHost}/Producto`)
+    const productsResponse = await fetch(`${config.public.backendHost}/Producto`, {
+      headers: getAuthHeaders()
+    })
     if (!productsResponse.ok) {
       throw new Error('Error al obtener los productos')
     }
@@ -334,13 +349,14 @@ const updateProductPrices = async (selectedCurrency) => {
           updateBody.precio_usd = Math.round((producto.precio / Number(cambio.value)) * 100000) / 100000
         }
 
-        console.log(JSON.stringify(updateBody, null, 2))
-
         const updateResponse = await fetch(
           `${config.public.backendHost}/Producto/updateProducto/${producto.id_producto}`,
           {
             method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...getAuthHeaders()
+            },
             body: JSON.stringify(updateBody)
           }
         )
@@ -373,7 +389,10 @@ const save = async () => {
     const payload = { cambio_moneda: Number(cambio.value) }
     await fetch(`${config.public.backendHost}/config`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
       body: JSON.stringify(payload)
     })
     try {

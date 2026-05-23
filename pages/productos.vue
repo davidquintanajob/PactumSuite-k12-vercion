@@ -582,13 +582,13 @@ const fetchProductos = async (page = currentPage.value, limit = itemsPorPage.val
     const data = await res.json();
     productosData.value = Array.isArray(data.data) ? data.data.map(p => ({
       ...p,
-      // Para la tabla: formateamos a 2 decimales (solo visual)
-      precio: p.precio !== undefined && p.precio !== null ? Number(p.precio).toFixed(2) : '',
-      precio_usd: p.precio_usd !== undefined && p.precio_usd !== null ? Number(p.precio_usd).toFixed(2) : '',
-      costo_usd: p.costo_usd !== undefined && p.costo_usd !== null ? Number(p.costo_usd).toFixed(2) : '',
-      // Guardamos los valores originales (sin formatear) para usarlos en el modal
-      precio_usd_raw: p.precio_usd !== undefined && p.precio_usd !== null ? Number(p.precio_usd) : null,
-      costo_usd_raw: p.costo_usd !== undefined && p.costo_usd !== null ? Number(p.costo_usd) : null,
+      // Mostrar los valores tal como vienen de la API, sin redondear aquí
+      precio: p.precio !== undefined && p.precio !== null ? p.precio : '',
+      precio_usd: p.precio_usd !== undefined && p.precio_usd !== null ? p.precio_usd : '',
+      costo_usd: p.costo_usd !== undefined && p.costo_usd !== null ? p.costo_usd : '',
+      // Guardamos copias crudas de USD para el modal y otras operaciones
+      precio_usd_raw: p.precio_usd !== undefined && p.precio_usd !== null ? p.precio_usd : null,
+      costo_usd_raw: p.costo_usd !== undefined && p.costo_usd !== null ? p.costo_usd : null,
     })) : [];
     totalProductos.value = data.pagination?.total || 0;
   } catch (error) {
