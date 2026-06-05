@@ -185,7 +185,7 @@ const entradasColumns = [
       if (val == null || val === '') return '';
       const num = parseFloat(val);
       if (isNaN(num)) return val;
-      return `<span class="px-2 py-1 rounded text-sm">${num.toFixed(2)}</span>`;
+      return `<span class="px-2 py-1 rounded text-sm">${num.toFixed(5)}</span>`;
     }
   },
   {
@@ -206,7 +206,7 @@ const entradasColumns = [
       const cantidad = parseFloat(item.cantidadEntrada || 0);
       const costo = parseFloat(item.costo != null ? item.costo : (item.producto?.costo || 0));
       const total = cantidad * costo;
-      return `<span class="px-2 py-1 rounded text-sm font-semibold">${total.toFixed(2)}</span>`;
+      return `<span class="px-2 py-1 rounded text-sm font-semibold">${total.toFixed(5)}</span>`;
     }
   },
   {
@@ -754,9 +754,9 @@ async function exportToExcel() {
         'Código': item.producto?.codigo || '',
         'Unidad': item.producto?.unidadMedida || '',
         'Cantidad': item.cantidadEntrada,
-        'Costo Unitario': costoUnit.toFixed(2),
+        'Costo Unitario': costoUnit.toFixed(5),
         'Costo USD': costoUsdUnit.toFixed(5),
-        'Total': (cantidadNum * costoUnit).toFixed(2),
+        'Total': (cantidadNum * costoUnit).toFixed(5),
         'Total USD': (cantidadNum * costoUsdUnit).toFixed(5),
         'Fecha': item.fecha ? item.fecha.substring(0, 10) : '',
         'Nota': item.nota || '',
