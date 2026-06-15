@@ -166,6 +166,32 @@
               placeholder="Ingrese la cantidad en existencia" />
           </div>
         </div>
+        <!-- Galería -->
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Galería (máx. 5 imágenes)</label>
+          <div
+            :class="['w-full rounded-lg border-dashed border-2 p-3 bg-gray-50', galleryDragOver ? 'border-blue-400 bg-blue-50' : 'border-gray-300']"
+            @dragover.prevent="handleGalleryDragOver"
+            @dragleave.prevent="handleGalleryDragLeave"
+            @drop.prevent="handleGalleryDrop">
+            <div class="flex flex-wrap gap-3">
+              <div v-for="(imagen, index) in formData.galerias" :key="index" class="relative w-24 h-24 rounded overflow-hidden border border-gray-200 bg-white">
+                <img :src="imagen" alt="Galería" class="w-full h-full object-cover" />
+                <button type="button" @click="removeGalleryImage(index)" :disabled="isViewing || isLoading"
+                  class="absolute top-1 right-1 bg-red-600 text-white rounded-full w-6 h-6 flex items-center justify-center shadow">
+                  ×
+                </button>
+              </div>
+              <button v-if="!isViewing && formData.galerias.length < 5" type="button" @click="triggerGalleryFileInput"
+                :disabled="isLoading"
+                class="w-24 h-24 rounded border border-dashed border-gray-300 bg-white flex items-center justify-center text-sm text-gray-500 hover:border-blue-400 hover:text-blue-600">
+                + Agregar
+              </button>
+            </div>
+            <input ref="hiddenGalleryInput" type="file" accept="image/*" class="hidden" multiple @change="handleGalleryFileChange" :disabled="isViewing || isLoading" />
+            <p class="text-xs text-gray-500 mt-2">Arrastra hasta {{ 5 - formData.galerias.length }} imagen(es) adicionales o haz clic en + Agregar.</p>
+          </div>
+        </div>
         <!-- Nota -->
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Nota</label>
@@ -262,7 +288,8 @@ const formData = ref({
   costo: 0,
   precio_usd: '',
   costo_usd: '',
-  precio_inspectores_cup: 0
+  precio_inspectores_cup: 0,
+  galerias: []
 });
 
 // cambio de moneda desde config en localStorage
@@ -279,7 +306,9 @@ const fotoBase64 = ref(null);
 const fotoName = ref(null);
 const fotoUserProvided = ref(false);
 const isDragOver = ref(false);
+const galleryDragOver = ref(false);
 const hiddenFileInput = ref(null);
+const hiddenGalleryInput = ref(null);
 const fotoLoading = ref(false);
 const config = useRuntimeConfig();
 const showCamera = ref(false);
@@ -331,7 +360,14 @@ watch(() => props.producto, (producto) => {
       costo: producto.costo || 0,
       precio_usd: producto.precio_usd !== undefined && producto.precio_usd !== null ? String(producto.precio_usd) : '',
       costo_usd: producto.costo_usd !== undefined && producto.costo_usd !== null ? String(producto.costo_usd) : '',
-      precio_inspectores_cup: producto.precio_inspectores_cup !== undefined && producto.precio_inspectores_cup !== null ? Number(producto.precio_inspectores_cup) : 0
+      precio_inspectores_cup: producto.precio_inspectores_cup !== undefined && producto.precio_inspectores_cup !== null ? Number(producto.precio_inspectores_cup) : 0,
+      galerias: Array.isArray(producto.galerias) ? producto.galerias.map((item) => {
+        if (!item) return null;
+        const fotoPath = typeof item === 'string' ? item : (item && typeof item.foto === 'string' ? item.foto : null);
+        if (!fotoPath) return null;
+        if (fotoPath.startsWith('http') || fotoPath.startsWith('data:')) return fotoPath;
+        return `${config.public.backendHost}${fotoPath}`;
+      }).filter(Boolean) : []
     };
     // mantener foto existente si la hay (asegurar URL completa)
     if (producto.foto) {
@@ -359,7 +395,8 @@ watch(() => props.producto, (producto) => {
       costo: 0,
       precio_usd: '',
       costo_usd: '',
-      precio_inspectores_cup: 0
+      precio_inspectores_cup: 0,
+      galerias: []
     };
     fotoBase64.value = null;
     fotoName.value = null;
@@ -370,8 +407,9 @@ watch(() => props.producto, (producto) => {
 // Resetear imagen cuando se cierra el modal
 watch(() => props.modelValue, (val) => {
   if (val) {
-    // cada vez que se abre el modal, recargar la imagen del producto (si existe)
+    // cada vez que se abre el modal, recargar la imagen y galería del producto (si existe)
     loadProductoImage();
+    loadProductoGallery();
     // cargar cambio de moneda desde localStorage config
     try {
       const cfgStr = localStorage.getItem('config');
@@ -387,6 +425,7 @@ watch(() => props.modelValue, (val) => {
       cambioMoneda.value = 1;
     }
   } else {
+    formData.value.galerias = [];
     fotoBase64.value = null;
     fotoName.value = null;
     fotoUserProvided.value = false;
@@ -472,8 +511,6 @@ const handleSubmit = async () => {
   };
 
   try {
-    // Emitir el evento submit
-    await new Promise((resolve, reject) => {
       const payload = {
         codigo: formData.value.codigo,
         nombre: formData.value.nombre,
@@ -504,10 +541,30 @@ const handleSubmit = async () => {
       }
       // Incluir foto sólo si el usuario la proporcionó en esta sesión
       if (fotoUserProvided.value && fotoBase64.value) payload.foto = fotoBase64.value;
+
+      let galeriasPayload = [];
+      if (Array.isArray(formData.value.galerias) && formData.value.galerias.length > 0) {
+        galeriasPayload = await normalizeGalerias(formData.value.galerias);
+        if (galeriasPayload.length > 0) {
+          payload.galerias = galeriasPayload;
+        }
+      }
+
+      const debugPayload = {
+        ...payload,
+        foto: payload.foto ? `(base64 length=${payload.foto.length})` : payload.foto,
+        galerias: Array.isArray(payload.galerias)
+          ? payload.galerias.map((item, idx) => ({
+              index: idx,
+              type: typeof item,
+              length: typeof item === 'string' ? item.length : undefined,
+              preview: typeof item === 'string' ? item.slice(0, 80) : item
+            }))
+          : payload.galerias
+      };
+      console.log('ProductoModal: submit payload', JSON.stringify(debugPayload, null, 2));
       emit('submit', payload);
-      // Simular un pequeño delay para que el usuario vea el mensaje
-      setTimeout(resolve, 100);
-    });
+      await new Promise((resolve) => setTimeout(resolve, 100));
   } catch (error) {
     console.error('Error en handleSubmit:', error);
   } finally {
@@ -531,6 +588,7 @@ function handleFileChange(event) {
   }).catch(() => {
     errorMsg.value = 'No se pudo procesar la imagen seleccionada.';
   }).finally(() => {
+    if (event.target) event.target.value = '';
     fotoLoading.value = false;
   });
 }
@@ -543,6 +601,61 @@ function removeImage() {
 
 function triggerFileInput() {
   if (hiddenFileInput.value) hiddenFileInput.value.click();
+}
+
+function handleGalleryFileChange(event) {
+  const files = event.target && event.target.files ? Array.from(event.target.files) : [];
+  if (!files.length) return;
+  addGalleryFiles(files);
+  if (event.target) event.target.value = '';
+}
+
+function triggerGalleryFileInput() {
+  if (hiddenGalleryInput.value) hiddenGalleryInput.value.click();
+}
+
+function handleGalleryDrop(event) {
+  galleryDragOver.value = false;
+  const files = event.dataTransfer && event.dataTransfer.files ? Array.from(event.dataTransfer.files) : [];
+  if (!files.length) return;
+  addGalleryFiles(files);
+}
+
+function handleGalleryDragOver() {
+  galleryDragOver.value = true;
+}
+
+function handleGalleryDragLeave() {
+  galleryDragOver.value = false;
+}
+
+function addGalleryFiles(files) {
+  if (!files.length) return;
+  const availableSlots = 5 - (formData.value.galerias ? formData.value.galerias.length : 0);
+  if (availableSlots <= 0) {
+    errorMsg.value = 'Ya alcanzaste el máximo de 5 imágenes en la galería.';
+    return;
+  }
+  const filesToAdd = files.slice(0, availableSlots);
+  fotoLoading.value = true;
+  Promise.all(filesToAdd.map((file) => compressImage(file).catch((error) => {
+    console.error('Error al comprimir imagen de galería:', error);
+    return null;
+  }))).then((results) => {
+    const added = results.filter(Boolean);
+    if (!added.length) {
+      errorMsg.value = 'No se pudo procesar ninguna de las imágenes seleccionadas.';
+      return;
+    }
+    formData.value.galerias = [...(formData.value.galerias || []), ...added];
+  }).finally(() => {
+    fotoLoading.value = false;
+  });
+}
+
+function removeGalleryImage(index) {
+  if (!Array.isArray(formData.value.galerias)) return;
+  formData.value.galerias.splice(index, 1);
 }
 
 function handleDragOver() {
@@ -673,6 +786,55 @@ function compressImage(file) {
   });
 }
 
+async function toBase64FromUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  if (url.startsWith('data:')) return url;
+
+  try {
+    const response = await fetch(url);
+    if (!response.ok) {
+      console.error('toBase64FromUrl: fetch failed', url, response.status);
+      return null;
+    }
+    const blob = await response.blob();
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('read_blob_error'));
+      reader.readAsDataURL(blob);
+    });
+  } catch (error) {
+    console.error('toBase64FromUrl: error converting URL to base64', url, error);
+    return null;
+  }
+}
+
+async function normalizeGalerias(galerias) {
+  if (!Array.isArray(galerias) || galerias.length === 0) return [];
+
+  const normalized = await Promise.all(galerias.map(async (item) => {
+    if (!item) return null;
+
+    if (typeof item === 'string') {
+      if (item.startsWith('data:')) return item;
+      return await toBase64FromUrl(item);
+    }
+
+    if (item && typeof item === 'object') {
+      if (typeof item.data === 'string' && item.data.startsWith('data:')) return item.data;
+      const fotoPath = typeof item.foto === 'string' ? item.foto : null;
+      if (fotoPath) {
+        const url = fotoPath.startsWith('http') || fotoPath.startsWith('data:') ? fotoPath : `${config.public.backendHost}${fotoPath}`;
+        return await toBase64FromUrl(url);
+      }
+    }
+
+    return null;
+  }));
+
+  return normalized.filter(Boolean);
+}
+
 // Cargar la imagen del producto (remota o data) cada vez que se abre el modal
 function loadProductoImage() {
   const producto = props.producto || {};
@@ -680,7 +842,6 @@ function loadProductoImage() {
     const src = (typeof producto.foto === 'string' && (producto.foto.startsWith('http') || producto.foto.startsWith('data:')))
       ? producto.foto
       : `${config.public.backendHost}${producto.foto}`;
-    // Si es data URL, asignar directamente
     if (src.startsWith('data:')) {
       fotoBase64.value = src;
       fotoUserProvided.value = false;
@@ -705,6 +866,22 @@ function loadProductoImage() {
     fotoBase64.value = null;
     fotoUserProvided.value = false;
     fotoLoading.value = false;
+  }
+}
+
+function loadProductoGallery() {
+  const producto = props.producto || {};
+  if (producto && Array.isArray(producto.galerias) && producto.galerias.length > 0) {
+    const urls = producto.galerias.map((item) => {
+      if (!item) return null;
+      const fotoPath = typeof item === 'string' ? item : (item && typeof item.foto === 'string' ? item.foto : null);
+      if (!fotoPath) return null;
+      const url = (fotoPath.startsWith('http') || fotoPath.startsWith('data:')) ? fotoPath : `${config.public.backendHost}${fotoPath}`;
+      return url;
+    }).filter(Boolean);
+    formData.value.galerias = urls;
+  } else {
+    formData.value.galerias = [];
   }
 }
 
