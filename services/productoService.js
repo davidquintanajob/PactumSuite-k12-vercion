@@ -1,6 +1,7 @@
 // services/productoService.js
 
 const Producto = require("../models/producto");
+const Galeria = require("../models/galeria");
 const { Op } = require('sequelize');
 
 /**
@@ -8,7 +9,9 @@ const { Op } = require('sequelize');
  */
 const getAllProductos = async () => {
   try {
-    return await Producto.findAll();
+    return await Producto.findAll({
+      include: [{ model: Galeria, as: 'galerias' }]
+    });
   } catch (error) {
     console.log("Error en los servicios de getAllProductos: ", error);
     if (!error.errors || !Array.isArray(error.errors)) {
@@ -27,7 +30,8 @@ const getAllProductos = async () => {
 const getProductoById = async (id) => {
   try {
     return await Producto.findOne({
-      where: { id_producto: id }
+      where: { id_producto: id },
+      include: [{ model: Galeria, as: 'galerias' }]
     });
   } catch (error) {
     console.log("Error en los servicios de getProductoById: ", error);
@@ -81,11 +85,11 @@ const createProducto = async (productoData) => {
 /**
  * Actualizar un producto
  */
-const updateProducto = async (id, productoData) => {
+const updateProducto = async (id, productoData, transaction = null) => {
   try {
     const producto = await Producto.findOne({ where: { id_producto: id } });
     if (producto) {
-      await producto.update(productoData);
+      await producto.update(productoData, transaction ? { transaction } : undefined);
       return producto;
     }
     return null;
@@ -242,6 +246,7 @@ const filterProductos = async (filters, page = 1, limit = 10) => {
     // Luego, obtener los productos para la página actual
     const productos = await Producto.findAll({
       where: whereClause,
+      include: [{ model: Galeria, as: 'galerias' }],
       order: [['nombre', 'ASC'], ['codigo', 'ASC']],
       limit: parseInt(limit),
       offset: offset
@@ -280,7 +285,10 @@ const filterProductos = async (filters, page = 1, limit = 10) => {
  */
 const getProductoByCodigo = async (codigo) => {
   try {
-    return await Producto.findOne({ where: { codigo } });
+    return await Producto.findOne({
+      where: { codigo },
+      include: [{ model: Galeria, as: 'galerias' }]
+    });
   } catch (error) {
     console.log("Error al obtener el producto por código:", error);
     if (!error.errors || !Array.isArray(error.errors)) {

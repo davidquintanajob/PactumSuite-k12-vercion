@@ -85,7 +85,12 @@ const authenticate = require("../helpers/authenticate");
  *                 type: integer
  *                 description: Días de garantía del producto
  *                 example: 365
-
+ *               galerias:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                   description: Imagen de galería codificada en base64 (data URI)
+ *                 description: Lista de imágenes de galería para el producto
  *           example:
  *             codigo: "PROD001"
  *             nombre: "Laptop Dell Inspiron"
@@ -98,6 +103,9 @@ const authenticate = require("../helpers/authenticate");
  *             unidadMedida: "unidad"
  *             tipoProducto: "Electrónica"
  *             garantia_dias: 365
+ *             galerias:
+ *               - "data:image/png;base64,iVBORw0KGgo..."
+ *               - "data:image/jpeg;base64,/9j/4AAQSk..."
 
  *     responses:
  *       201:
@@ -425,6 +433,12 @@ router.get("/Producto/codigo/:codigo", authenticate(), productoController.getPro
  *                 format: double
  *                 description: Cantidad en existencia del producto
  *                 example: 50
+ *               galerias:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                   description: Imagen de galería codificada en base64 (data URI)
+ *                 description: Lista de nuevas imágenes de galería para el producto
  *           example:
  *             codigo: "PROD001"
  *             nombre: "Laptop Dell Inspiron Actualizada"
@@ -435,6 +449,9 @@ router.get("/Producto/codigo/:codigo", authenticate(), productoController.getPro
  *             nota: "Producto actualizado con nueva garantía"
  *             unidadMedida: "unidad"
  *             cantidadExistencia: 50
+ *             galerias:
+ *               - "data:image/png;base64,iVBORw0KGgo..."
+ *               - "data:image/jpeg;base64,/9j/4AAQSk..."
  *     responses:
  *       200:
  *         description: Producto actualizado exitosamente.

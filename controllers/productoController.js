@@ -9,18 +9,118 @@ const fs = require('fs');
 const path = require('path');
 const { Buffer } = require('buffer');
 const Producto = require('../models/producto');
+const Galeria = require('../models/galeria');
 
 // Directorio donde se almacenarán las imágenes (raíz del proyecto)
 const fotoDir = path.join(process.cwd(), 'fotoProducto');
+const fotoGaleryDir = path.join(process.cwd(), 'fotoProductoGalery');
 
-// Asegurarse de que exista la carpeta fotoProducto
+// Asegurarse de que existan las carpetas de fotos
 try {
   if (!fs.existsSync(fotoDir)) {
     fs.mkdirSync(fotoDir, { recursive: true });
   }
+  if (!fs.existsSync(fotoGaleryDir)) {
+    fs.mkdirSync(fotoGaleryDir, { recursive: true });
+  }
 } catch (err) {
-  console.error('Error al crear carpeta fotoProducto:', err);
+  console.error('Error al crear carpetas de fotos:', err);
 }
+
+const parseBase64Image = (base64Image) => {
+  const match = base64Image.match(/^data:(image\/[a-zA-Z0-9+.\-]+);base64,(.+)$/);
+  if (!match) {
+    throw new Error('Formato de imagen inválido. Debe ser data URI (data:image/xx;base64,...)');
+  }
+  return {
+    mime: match[1],
+    data: match[2],
+  };
+};
+
+const saveGalleryImages = async (productId, galleryBase64List, transaction) => {
+  const galleryDir = path.join(fotoGaleryDir, String(productId));
+  if (!fs.existsSync(galleryDir)) {
+    fs.mkdirSync(galleryDir, { recursive: true });
+  }
+
+  const createdGalerias = [];
+  const createdFiles = [];
+
+  try {
+    for (let index = 0; index < galleryBase64List.length; index += 1) {
+      const base64Image = galleryBase64List[index];
+      const { mime, data } = parseBase64Image(base64Image);
+      let ext = mime.split('/')[1] || 'png';
+      if (ext === 'jpeg') ext = 'jpg';
+
+      const filename = `${productId}_${Date.now()}_${index}.${ext}`;
+      const savedFilePath = path.join(galleryDir, filename);
+      fs.writeFileSync(savedFilePath, Buffer.from(data, 'base64'));
+      createdFiles.push(savedFilePath);
+
+      const fotoPath = `/fotoProductoGalery/${productId}/${filename}`;
+      const galeria = await Galeria.create({ foto: fotoPath, id_producto: productId }, { transaction });
+      createdGalerias.push(galeria);
+    }
+
+    return createdGalerias;
+  } catch (error) {
+    createdFiles.forEach((filePath) => {
+      try {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      } catch (e) {
+        console.error('Error limpiando archivo de galería tras fallo:', e);
+      }
+    });
+    throw error;
+  }
+};
+
+const deleteGalleryFolder = (productId) => {
+  const galleryDir = path.join(fotoGaleryDir, String(productId));
+  if (fs.existsSync(galleryDir)) {
+    fs.rmSync(galleryDir, { recursive: true, force: true });
+  }
+};
+
+const backupGalleryFolder = (productId) => {
+  const galleryDir = path.join(fotoGaleryDir, String(productId));
+  if (!fs.existsSync(galleryDir)) return null;
+
+  const backupDir = `${galleryDir}_backup_${Date.now()}`;
+  fs.renameSync(galleryDir, backupDir);
+  return backupDir;
+};
+
+const restoreGalleryBackup = (backupDir, productId) => {
+  if (!backupDir || !fs.existsSync(backupDir)) return;
+  const galleryDir = path.join(fotoGaleryDir, String(productId));
+
+  if (fs.existsSync(galleryDir)) {
+    fs.rmSync(galleryDir, { recursive: true, force: true });
+  }
+  fs.renameSync(backupDir, galleryDir);
+};
+
+const removeGalleryBackup = (backupDir) => {
+  if (!backupDir || !fs.existsSync(backupDir)) return;
+  fs.rmSync(backupDir, { recursive: true, force: true });
+};
+
+const formatProductoResponse = (producto) => {
+  if (!producto) return producto;
+  const raw = producto.toJSON ? producto.toJSON() : producto;
+  return {
+    ...raw,
+    galerias: Array.isArray(raw.galerias) ? raw.galerias.map((g) => g.foto) : []
+  };
+};
+
+const formatProductosResponse = (productos) => {
+  if (!Array.isArray(productos)) return productos;
+  return productos.map(formatProductoResponse);
+};
 
 /**
  * Obtener todos los productos
@@ -35,7 +135,7 @@ const getProductos = async (req, res) => {
             return res.status(200).json([]); // Retornar un array vacío si no hay productos
         }
 
-        return res.status(200).json(productos); // Retornar la lista de productos
+        return res.status(200).json(formatProductosResponse(productos)); // Retornar la lista de productos
     } catch (error) {
         console.error("Error al obtener los productos:", error);
         return res.status(500).json({ errors: ["Error al obtener los productos"] });
@@ -55,7 +155,7 @@ const getProductoById = async (req, res) => {
             return res.status(404).json({ errors: ["Producto no encontrado"] });
         }
 
-        return res.status(200).json(producto); // Retornar el producto encontrado
+        return res.status(200).json(formatProductoResponse(producto)); // Retornar el producto encontrado
     } catch (error) {
         console.error("Error al obtener el producto:", error);
         return res.status(500).json({ errors: ["Error al obtener el producto"] });
@@ -66,7 +166,7 @@ const getProductoById = async (req, res) => {
  * Crear un nuevo producto
  */
 const createProducto = async (req, res) => {
-  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia, garantia_dias } = req.body;
+  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia, garantia_dias, galerias } = req.body;
   const errors = [];
 
   // Validar campos requeridos
@@ -203,6 +303,19 @@ const createProducto = async (req, res) => {
     }
   }
 
+  // Validar galerias (opcional)
+  if (galerias !== undefined) {
+    if (!Array.isArray(galerias)) {
+      errors.push("El campo galerias debe ser un arreglo de strings base64");
+    } else {
+      galerias.forEach((item, index) => {
+        if (typeof item !== 'string' || !/^data:(image\/[a-zA-Z0-9+.\-]+);base64,/.test(item)) {
+          errors.push(`La galería en la posición ${index} debe ser una cadena base64 válida`);
+        }
+      });
+    }
+  }
+
   // Si hay errores de validación, retornarlos todos juntos
   if (errors.length > 0) {
     return res.status(400).json({
@@ -266,24 +379,31 @@ const createProducto = async (req, res) => {
       await createdProducto.save({ transaction: t });
     }
 
+    if (galerias && Array.isArray(galerias) && galerias.length > 0) {
+      await saveGalleryImages(createdProducto.id_producto, galerias, t);
+    }
+
     await t.commit();
+
+    const createdProductWithGallery = await productoService.getProductoById(createdProducto.id_producto);
 
     return res.status(201).json({
       data: {
-        id_producto: createdProducto.id_producto,
-        codigo: createdProducto.codigo,
-        nombre: createdProducto.nombre,
-        precio: createdProducto.precio,
-        precio_usd: createdProducto.precio_usd,
-        precio_inspectores_cup: createdProducto.precio_inspectores_cup,
-        costo: createdProducto.costo,
-        costo_usd: createdProducto.costo_usd,
-        nota: createdProducto.nota,
-        unidadMedida: createdProducto.unidadMedida,
-        tipoProducto: createdProducto.tipoProducto,
-        cantidadExistencia: createdProducto.cantidadExistencia,
-        garantia_dias: createdProducto.garantia_dias,
-        foto: createdProducto.foto || null
+        id_producto: createdProductWithGallery.id_producto,
+        codigo: createdProductWithGallery.codigo,
+        nombre: createdProductWithGallery.nombre,
+        precio: createdProductWithGallery.precio,
+        precio_usd: createdProductWithGallery.precio_usd,
+        precio_inspectores_cup: createdProductWithGallery.precio_inspectores_cup,
+        costo: createdProductWithGallery.costo,
+        costo_usd: createdProductWithGallery.costo_usd,
+        nota: createdProductWithGallery.nota,
+        unidadMedida: createdProductWithGallery.unidadMedida,
+        tipoProducto: createdProductWithGallery.tipoProducto,
+        cantidadExistencia: createdProductWithGallery.cantidadExistencia,
+        garantia_dias: createdProductWithGallery.garantia_dias,
+        foto: createdProductWithGallery.foto || null,
+        galerias: createdProductWithGallery.galerias || []
       }
     });
   } catch (error) {
@@ -291,6 +411,7 @@ const createProducto = async (req, res) => {
     // Si se creó un archivo, eliminarlo
     try {
       if (savedFilePath && fs.existsSync(savedFilePath)) fs.unlinkSync(savedFilePath);
+      if (createdProducto) deleteGalleryFolder(createdProducto.id_producto);
     } catch (e) {
       console.error('Error al eliminar archivo tras rollback:', e);
     }
@@ -306,13 +427,13 @@ const createProducto = async (req, res) => {
  */
 const updateProducto = async (req, res) => {
     const { id } = req.params;
-    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, garantia_dias } = req.body;
+    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, garantia_dias, galerias } = req.body;
     const errors = [];
 
     // Validar que se proporcione al menos un campo para actualizar (cantidadExistencia se ignora)
-    if (!codigo && !nombre && precio === undefined && costo === undefined && costo_usd === undefined && precio_inspectores_cup === undefined && !nota && !unidadMedida && !tipoProducto) {
+    if (!codigo && !nombre && precio === undefined && costo === undefined && costo_usd === undefined && precio_inspectores_cup === undefined && nota === undefined && unidadMedida === undefined && tipoProducto === undefined && garantia_dias === undefined && galerias === undefined && req.body.foto === undefined) {
       return res.status(400).json({
-        errors: ["Se debe proporcionar al menos un campo para actualizar: codigo, nombre, precio, costo, nota, unidadMedida o tipoProducto"]
+        errors: ["Se debe proporcionar al menos un campo para actualizar: codigo, nombre, precio, costo, nota, unidadMedida, tipoProducto, garantia_dias, foto o galerias"]
       });
     }
 
@@ -431,6 +552,19 @@ const updateProducto = async (req, res) => {
       }
     }
 
+    // Validar galerias (opcional)
+    if (galerias !== undefined) {
+      if (!Array.isArray(galerias)) {
+        errors.push("El campo galerias debe ser un arreglo de strings base64");
+      } else {
+        galerias.forEach((item, index) => {
+          if (typeof item !== 'string' || !/^data:(image\/[a-zA-Z0-9+.\-]+);base64,/.test(item)) {
+            errors.push(`La galería en la posición ${index} debe ser una cadena base64 válida`);
+          }
+        });
+      }
+    }
+
     // Si hay errores de validación, retornarlos todos juntos
     if (errors.length > 0) {
       return res.status(400).json({
@@ -534,10 +668,42 @@ const updateProducto = async (req, res) => {
         }
       }
 
-      // Actualizar el producto
-      const updatedProducto = await productoService.updateProducto(id, updatedProductoData);
-      if (!updatedProducto) {
-        return res.status(500).json({ errors: ["No se pudo actualizar el producto"] });
+      let galleryBackupDir = null;
+      const t = await sequelize.transaction();
+      try {
+        // Actualizar el producto
+        const updatedProducto = await productoService.updateProducto(id, updatedProductoData, t);
+        if (!updatedProducto) {
+          await t.rollback();
+          return res.status(500).json({ errors: ["No se pudo actualizar el producto"] });
+        }
+
+        if (galerias !== undefined) {
+          // Respaldar carpeta de galería existente antes de reemplazarla
+          galleryBackupDir = backupGalleryFolder(producto.id_producto);
+
+          // Eliminar registros de galería existentes para este producto
+          await Galeria.destroy({ where: { id_producto: producto.id_producto }, transaction: t });
+
+          if (Array.isArray(galerias) && galerias.length > 0) {
+            await saveGalleryImages(producto.id_producto, galerias, t);
+          }
+        }
+
+        await t.commit();
+        removeGalleryBackup(galleryBackupDir);
+      } catch (errorInner) {
+        await t.rollback();
+
+        // Si hubo un respaldo de galería, restaurarlo
+        try {
+          restoreGalleryBackup(galleryBackupDir, producto.id_producto);
+        } catch (restoreErr) {
+          console.error('Error al restaurar galería tras rollback:', restoreErr);
+        }
+
+        console.error("Error al actualizar el producto con galerias:", errorInner);
+        return res.status(500).json({ errors: ["Error al actualizar el producto"] });
       }
 
       // Obtener el producto actualizado
@@ -592,6 +758,7 @@ const deleteProducto = async (req, res) => {
         if (deletedFilePath && fs.existsSync(deletedFilePath)) {
             fs.unlinkSync(deletedFilePath);
         }
+        deleteGalleryFolder(id);
 
         await t.commit();
 
@@ -665,7 +832,7 @@ const getProductoByCodigo = async (req, res) => {
             return res.status(404).json({ errors: ["Producto no encontrado"] });
         }
 
-        return res.status(200).json(producto); // Retornar el producto encontrado
+        return res.status(200).json(formatProductoResponse(producto)); // Retornar el producto encontrado
     } catch (error) {
         console.error("Error al obtener el producto:", error);
         return res.status(500).json({ errors: ["Error al obtener el producto"] });

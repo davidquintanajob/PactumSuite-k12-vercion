@@ -150,10 +150,16 @@ Producto.associate = function(models) {
     foreignKey: 'id_producto',
     as: 'salidas'
   });
-    Producto.hasMany(models.Venta, {
-      foreignKey: 'id_producto',
-      as: 'ventas'
-    });
+  Producto.hasMany(models.Venta, {
+    foreignKey: 'id_producto',
+    as: 'ventas'
+  });
+  Producto.hasMany(models.Galeria, {
+    foreignKey: 'id_producto',
+    as: 'galerias',
+    onDelete: 'CASCADE',
+    onUpdate: 'CASCADE'
+  });
 };
 
 module.exports = Producto;

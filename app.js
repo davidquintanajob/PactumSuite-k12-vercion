@@ -23,6 +23,7 @@ app.use(cors({
 
 // Servir archivos estáticos de fotos de productos
 app.use('/fotoProducto', express.static(path.join(process.cwd(), 'fotoProducto')));
+app.use('/fotoProductoGalery', express.static(path.join(process.cwd(), 'fotoProductoGalery')));
 /*
 // Middleware: Verificar licencia en cada petición y bloquear si está expirada
 app.use((req, res, next) => {
@@ -268,6 +269,7 @@ const Venta = require("./models/venta.js");
 const Retiro = require("./models/retiro.js");
 const ListaVenta = require("./models/lista_venta.js");
 const CuentaBancaria = require("./models/cuenta_bancaria.js");
+const Galeria = require("./models/galeria.js");
 
 // Verificación de modelos cargados (DEBUG)
 console.log("Modelos registrados en Sequelize:", Object.keys(sequelize.models));
@@ -295,6 +297,7 @@ function setupRelations() {
       Salida,
       Retiro,
       Venta,
+      Galeria,
     };
     
     // 1. Modelos sin dependencias externas
@@ -317,6 +320,7 @@ function setupRelations() {
     Venta.associate(models);
     Entrada.associate(models);
     Salida.associate(models);
+    Galeria.associate(models);
     
     // 4. Modelos de unión/intermediarios
     TrabajadorAutorizado.associate(models);
