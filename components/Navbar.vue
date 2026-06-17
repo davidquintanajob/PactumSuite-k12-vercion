@@ -166,7 +166,7 @@ const options = [
     { label: "Tipos de Contratos", src: "/firmar.png", link: "/tipos-contratos", roles: ["Administrador", "Comercial"] },
     { label: "Usuario", src: "/usuarios.png", link: "/usuarios", roles: ["Administrador"] },
     { label: "Informes", src: "/bar-chart.png", link: "/informes", roles: ["Administrador", "Comercial", "Invitado"] },
-    //{ label: "Presentación", src: "/bar-chart.png", link: "/presentacion", roles: ["Administrador", "Comercial", "Invitado"] },
+    { label: "Presentación", src: "/presentacion.png", link: "/presentacion", roles: ["Administrador", "Comercial", "Invitado", "Vendedor"] },
     { label: "Configuración", src: "/analitica.png", link: "/config", roles: ["Administrador"] }
 ];
 
