@@ -239,7 +239,7 @@ router.post("/Producto/createProducto", authenticate("Administrador", "Comercial
  *       500:
  *         description: Error del servidor.
  */
-router.get("/Producto", authenticate("Administrador", "Comercial"), productoController.getProductos);
+router.get("/Producto", authenticate(), productoController.getProductos);
 
 /**
  * @swagger
