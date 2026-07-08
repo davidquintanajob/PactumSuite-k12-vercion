@@ -293,6 +293,47 @@ function formatNumber(value, decimals = 2) {
   return parts.join('.');
 }
 
+// -------------------------------------------------------------
+// NUEVA FUNCIÓN: genera el HTML para la forma de pago con colores
+// específicos para USD (morado), CUP (verde/azul) y mixto.
+// -------------------------------------------------------------
+function getFormaPagoHtml(value) {
+  if (!value) return '';
+  const v = String(value).toLowerCase();
+  const hasEfectivo = v.includes('efectivo');
+  const hasTransfer = v.includes('transferencia');
+  const hasUSD = v.includes('usd');
+
+  // Caso combinado: Efectivo y Transferencia (sin distinción de moneda)
+  if (hasEfectivo && hasTransfer) {
+    // Si el valor contiene "usd" y es combinado, podríamos usar morado+azul,
+    // pero por simplicidad mantenemos verde+azul (no se espera "Efectivo y Transferencia USD")
+    return `<span class="px-2 py-1 rounded-full text-sm font-medium"><span class="inline-block bg-green-100 text-green-800 px-2 py-0.5 rounded-l">Efectivo</span><span class="inline-block bg-blue-100 text-blue-800 px-2 py-0.5 rounded-r">Transferencia</span></span>`;
+  }
+
+  // Efectivo (no combinado)
+  if (hasEfectivo) {
+    if (hasUSD) {
+      return `<span class="px-2 py-1 rounded-full text-sm font-medium bg-purple-100 text-purple-800">${value}</span>`;
+    } else {
+      return `<span class="px-2 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">${value}</span>`;
+    }
+  }
+
+  // Transferencia (no combinado)
+  if (hasTransfer) {
+    if (hasUSD) {
+      return `<span class="px-2 py-1 rounded-full text-sm font-medium bg-purple-100 text-purple-800">${value}</span>`;
+    } else {
+      return `<span class="px-2 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">${value}</span>`;
+    }
+  }
+
+  // Fallback
+  return `<span class="px-2 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-800">${value}</span>`;
+}
+// -------------------------------------------------------------
+
 const currentPage = ref(1);
 const totalItems = ref(0);
 const isLoading = ref(false);
@@ -362,20 +403,8 @@ const ventasColumns = computed(() => {
       {
         key: 'formaPago',
         label: 'Forma de Pago',
-        cellRenderer: (value) => {
-          if (!value) return '';
-          const v = String(value).toLowerCase();
-          // composite: both efectivo and transferencia
-          const hasEfectivo = v.includes('efectivo');
-          const hasTransfer = v.includes('transferencia');
-          if (hasEfectivo && hasTransfer) {
-            return `<span class="px-2 py-1 rounded-full text-sm font-medium"><span class=\"inline-block bg-green-100 text-green-800 px-2 py-0.5 rounded-l\">Efectivo</span><span class=\"inline-block bg-blue-100 text-blue-800 px-2 py-0.5 rounded-r\">Transferencia</span></span>`;
-          }
-          let bg = 'bg-gray-100 text-gray-800';
-          if (hasTransfer) bg = 'bg-blue-100 text-blue-800';
-          else if (hasEfectivo) bg = 'bg-green-100 text-green-800';
-          return `<span class="px-2 py-1 rounded-full text-sm font-medium ${bg}">${value}</span>`;
-        }
+        // USAMOS LA NUEVA FUNCIÓN getFormaPagoHtml
+        cellRenderer: (value) => getFormaPagoHtml(value)
       },
       { key: 'usuario', label: 'Usuario' }
     ];
@@ -394,19 +423,8 @@ const ventasColumns = computed(() => {
     {
       key: 'forma_pago',
       label: 'Forma de Pago',
-      cellRenderer: (value) => {
-        if (!value) return '';
-        const v = String(value).toLowerCase();
-        const hasEfectivo = v.includes('efectivo');
-        const hasTransfer = v.includes('transferencia');
-        if (hasEfectivo && hasTransfer) {
-          return `<span class="px-2 py-1 rounded-full text-sm font-medium"><span class=\"inline-block bg-green-100 text-green-800 px-2 py-0.5 rounded-l\">Efectivo</span><span class=\"inline-block bg-blue-100 text-blue-800 px-2 py-0.5 rounded-r\">Transferencia</span></span>`;
-        }
-        let bg = 'bg-gray-100 text-gray-800';
-        if (hasTransfer) bg = 'bg-blue-100 text-blue-800';
-        else if (hasEfectivo) bg = 'bg-green-100 text-green-800';
-        return `<span class="px-2 py-1 rounded-full text-sm font-medium ${bg}">${value}</span>`;
-      }
+      // USAMOS LA MISMA FUNCIÓN
+      cellRenderer: (value) => getFormaPagoHtml(value)
     },
     { key: 'usuario', label: 'Usuario' }
   ];
@@ -472,8 +490,8 @@ const ventasActions = [
     }
   },
 
-  // Editar (placeholder)
-  /*/
+  // Editar (placeholder) – comentado por ahora
+  /*
   {
     name: 'Editar',
     icon: {
@@ -484,58 +502,11 @@ const ventasActions = [
       }
     },
     buttonClass: 'px-3 py-1 bg-blue-600 text-white rounded-md hover:bg-blue-700',
-      handler: async (item) => {
-        // Abrir VentaModalSell en modo editar.
-        if (viewMode.value === 'normal') {
-          // item.rawItem es la lista completa
-          modalMode.value = 'edit';
-          modalInitialData.value = item.rawItem || item;
-          showSellModal.value = true;
-          return;
-        }
-
-        // modo detallado: obtener la lista mediante GET /ListaVenta/{id_lista_venta}
-        const raw = item.rawItem || item;
-        const idLista = raw.id_lista_venta || raw.id_lista || raw.id;
-        if (!idLista) {
-          errorBanner.value = { title: 'Error', description: 'ID de lista no encontrado.', type: 'error' };
-          return;
-        }
-        try {
-          modalLoading.value = true;
-          const token = localStorage.getItem('token');
-          const resp = await fetch(`${config.public.backendHost}/ListaVenta/${idLista}`, {
-            method: 'GET',
-            headers: { 'Accept': 'application/json', 'Authorization': token }
-          });
-          if (resp.status === 401) {
-            errorBanner.value = { title: 'Sesión Expirada', description: 'Tu sesión ha expirado.', type: 'warning' };
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            setTimeout(() => navigateTo('/'), 2000);
-            return;
-          }
-          if (!resp.ok) {
-            let txt = await resp.text();
-            try { txt = JSON.parse(txt); } catch (e) {}
-            errorBanner.value = { title: `Error ${resp.status}`, description: JSON.stringify(txt), type: 'error' };
-            return;
-          }
-          const data = await resp.json();
-          modalMode.value = 'edit';
-          modalInitialData.value = data;
-          showSellModal.value = true;
-        } catch (err) {
-          console.error('Error fetching lista venta:', err);
-          errorBanner.value = { title: 'Error', description: 'No se pudo cargar la lista de venta.', type: 'error' };
-        } finally {
-          modalLoading.value = false;
-        }
-      }
+    handler: async (item) => { ... }
   },
   */
  
-  // Eliminar (ejecuta DELETE al endpoint según viewMode)
+  // Eliminar
   {
     name: 'Eliminar',
     icon: {
@@ -547,7 +518,6 @@ const ventasActions = [
     },
     buttonClass: 'px-3 py-1 bg-red-600 text-white rounded-md hover:bg-red-700',
     handler: (item) => {
-      // Mostrar confirmación antes de eliminar
       ventaAEliminar.value = { raw: item.rawItem || item, mode: viewMode.value };
       showConfirmBanner.value = true;
     }
@@ -591,7 +561,6 @@ function selectViewMode(mode) {
 function buildBodyFromFilters(obj, mode = 'normal') {
   const body = {};
   for (const key in obj) {
-    // En modo detallado no enviamos 'nota'
     if (mode === 'detallado' && key === 'nota') continue;
     const val = obj[key];
     if (val === null || val === undefined) continue;
@@ -631,11 +600,8 @@ async function fetchItems(page = 1, limit = 20) {
     }
 
     const data = await response.json();
-    // Guardamos los elementos originales en rawItem para acciones/modal
-    // Mapear según modo
     if (viewMode.value === 'normal') {
       const mapped = (data.data || []).map(item => {
-        // Calcular fecha/hora más común entre ventas
         const ventas = Array.isArray(item.ventas) ? item.ventas : [];
         const dateCount = {};
         const timeCount = {};
@@ -674,7 +640,6 @@ async function fetchItems(page = 1, limit = 20) {
         if (formasArr.length === 0) {
           formaPago = '';
         } else if (formasArr.length === 1) {
-          // Capitalize each word of the single forma
           formaPago = formasArr[0].split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
         } else {
           const hasEfectivo = formasArr.some(s => s.includes('efectivo'));
@@ -703,7 +668,6 @@ async function fetchItems(page = 1, limit = 20) {
       itemsData.value = mapped;
       totalItems.value = data.pagination ? data.pagination.total : (mapped.length);
       
-      // Calcular totales en USD dividendo por el cambioUSD_al_vender de cada venta
       try {
         let sumPrecioCobradoUSD = 0;
         let sumCostoVentaUSD = 0;
@@ -726,7 +690,6 @@ async function fetchItems(page = 1, limit = 20) {
             const formaPago = String(v.forma_pago || '').toLowerCase();
             const cantidadPagadaTransferencia = parseFloat(v.cantidad_pagada_transferencia_cup) || 0;
             
-            // Sumar totales generales
             sumCantidad += cantidad;
             sumCostoVenta += costo * cantidad;
             sumPrecioCobrado += precio * cantidad;
@@ -737,39 +700,31 @@ async function fetchItems(page = 1, limit = 20) {
               sumGananciaTotalUSD += ((precio - costo) * cantidad) / cambio;
             }
             
-            // Calcular Suma de Efectivo CUP
             if (formaPago.includes('efectivo')) {
               if (formaPago === 'efectivo cup') {
-                // Solo Efectivo CUP: sumar precio * cantidad
                 const montoCUP = precio * cantidad;
                 sumEfectivoCUP += montoCUP;
               } else if (formaPago.includes('efectivo') && formaPago.includes('transferencia')) {
-                // Efectivo y Transferencia: sumar (precio * cantidad - cantidad_pagada_transferencia)
                 const montoCUP = (precio * cantidad) - cantidadPagadaTransferencia;
                 sumEfectivoCUP += montoCUP;
               }
             }
             
-            // Calcular Suma de Transferencia CUP
             if (formaPago.includes('transferencia')) {
               if (formaPago === 'transferencia cup') {
-                // Solo Transferencia CUP: sumar precio * cantidad
                 const montoCUP = precio * cantidad;
                 sumTransferenciaCUP += montoCUP;
               } else if (formaPago.includes('efectivo') && formaPago.includes('transferencia')) {
-                // Efectivo y Transferencia: sumar cantidad_pagada_transferencia
                 const montoCUP = cantidadPagadaTransferencia;
                 sumTransferenciaCUP += montoCUP;
               }
             }
             
-            // Calcular Suma de Efectivo USD
             if (formaPago === 'efectivo usd') {
               const montoUSD = (precio * cantidad) / (cambio && cambio !== 0 ? cambio : 1);
               sumEfectivoUSD += montoUSD;
             }
             
-            // Calcular Suma de Transferencia USD
             if (formaPago === 'transferencia usd') {
               const montoUSD = (precio * cantidad) / (cambio && cambio !== 0 ? cambio : 1);
               sumTransferenciaUSD += montoUSD;
@@ -777,12 +732,10 @@ async function fetchItems(page = 1, limit = 20) {
           });
         });
         
-        // Asignar todos los valores calculados a paginationData, sobrescribiendo los del backend
         paginationData.value = data.pagination || {};
         paginationData.value.sumCantidad = sumCantidad;
         paginationData.value.sumCostoVenta = sumCostoVenta;
         paginationData.value.sumPrecioCobrado = sumPrecioCobrado;
-        // Nuevo: suma total de todas las ventas (precio_cobrado * cantidad)
         paginationData.value.sumTotalVentas = sumPrecioCobrado;
         paginationData.value.sumPrecioCobradoUSD = sumPrecioCobradoUSD;
         paginationData.value.sumCostoVentaUSD = sumCostoVentaUSD;
@@ -792,31 +745,29 @@ async function fetchItems(page = 1, limit = 20) {
         paginationData.value.sumTransferenciaCUP = sumTransferenciaCUP;
         paginationData.value.sumTransferenciaUSD = sumTransferenciaUSD;
       } catch (e) {
-        // Si algo falla, asignar valores del backend
         paginationData.value = data.pagination || {};
         console.error('Error calculando totales:', e);
       }
     } else {
-      // modo detallado: cada elemento es una venta individual
-        const mapped = (data.data || []).map(item => {
-          const rawFecha = item.fecha_hora ? item.fecha_hora.substring(0,10) : (item.createdAt ? item.createdAt.substring(0,10) : '');
-          const rawHoraStr = item.fecha_hora ? item.fecha_hora.substring(11,19) : (item.createdAt ? item.createdAt.substring(11,19) : '');
-          const hora12 = formatTime12(rawHoraStr);
-          const cambio = parseFloat(item.cambioUSD_al_vender);
-          const totalUSD = (cambio && cambio !== 0) ? ((parseFloat(item.precio_cobrado) || 0) / cambio) : 0;
-          return {
-            fecha: rawFecha,
-            hora: hora12,
-            productoNombre: item.producto ? item.producto.nombre : (item.servicio ? item.servicio.nombre : ''),
-            cantidad: item.cantidad,
-            precio_cobrado: (parseFloat(item.precio_cobrado) || 0).toFixed(2),
-            totalUSD: totalUSD.toFixed(2),
-            total: (Number(item.cantidad || 0) * (parseFloat(item.precio_cobrado) || 0)).toFixed(2),
-            forma_pago: item.forma_pago || '',
-            usuario: item.usuario ? item.usuario.nombre_usuario : '',
-            rawItem: item
-          };
-        });
+      const mapped = (data.data || []).map(item => {
+        const rawFecha = item.fecha_hora ? item.fecha_hora.substring(0,10) : (item.createdAt ? item.createdAt.substring(0,10) : '');
+        const rawHoraStr = item.fecha_hora ? item.fecha_hora.substring(11,19) : (item.createdAt ? item.createdAt.substring(11,19) : '');
+        const hora12 = formatTime12(rawHoraStr);
+        const cambio = parseFloat(item.cambioUSD_al_vender);
+        const totalUSD = (cambio && cambio !== 0) ? ((parseFloat(item.precio_cobrado) || 0) / cambio) : 0;
+        return {
+          fecha: rawFecha,
+          hora: hora12,
+          productoNombre: item.producto ? item.producto.nombre : (item.servicio ? item.servicio.nombre : ''),
+          cantidad: item.cantidad,
+          precio_cobrado: (parseFloat(item.precio_cobrado) || 0).toFixed(2),
+          totalUSD: totalUSD.toFixed(2),
+          total: (Number(item.cantidad || 0) * (parseFloat(item.precio_cobrado) || 0)).toFixed(2),
+          forma_pago: item.forma_pago || '',
+          usuario: item.usuario ? item.usuario.nombre_usuario : '',
+          rawItem: item
+        };
+      });
 
       itemsData.value = mapped;
       totalItems.value = data.pagination ? data.pagination.total : (mapped.length);
@@ -857,7 +808,6 @@ function openCreateModal() {
 }
 
 const handleRowClick = (item) => {
-  // Open VentaModalSell in view mode instead of VentaModal
   if (viewMode.value === 'normal') {
     modalMode.value = 'view';
     modalInitialData.value = item.rawItem || item;
@@ -865,7 +815,6 @@ const handleRowClick = (item) => {
     return;
   }
 
-  // Detallado: fetch ListaVenta/{id_lista_venta} then open modal in view mode
   (async () => {
     const raw = item.rawItem || item;
     const idLista = raw.id_lista_venta || raw.id_lista || raw.id;
@@ -907,7 +856,6 @@ const handleRowClick = (item) => {
 };
 
 const handleNewVentas = async (ventasPayload) => {
-  // ventasPayload puede ser un array o un objeto { items, nota, formaPago }
   let items = [];
   let nota = '';
   let forma = '';
@@ -924,9 +872,7 @@ const handleNewVentas = async (ventasPayload) => {
   } else {
     errorBanner.value = { title: 'Ventas creadas', description: `${count} venta(s) listas. ${nota ? 'Nota: ' + nota : ''} ${forma ? 'Forma: ' + forma : ''}`, type: 'success' };
   }
-  // refrescar la vista
   await fetchItems(1, itemsPorPage.value);
-  // reset modal state
   modalMode.value = 'create';
   modalInitialData.value = null;
   showSellModal.value = false;
@@ -936,8 +882,6 @@ function openComprobanteFromModal(data) {
   comprobanteData.value = data || null;
   showComprobante.value = true;
 }
-
-// printing is handled directly by VentaModalSell now
 
 async function confirmDeleteVenta() {
   showConfirmBanner.value = false;
@@ -1007,10 +951,8 @@ async function confirmDeleteVenta() {
 }
 
 onMounted(() => {
-  // 🔁 Cargar el cambio de moneda al montar el componente
   loadCambioMoneda();
 
-  // Inicializar filtros de fecha con la fecha actual del dispositivo si están vacíos
   const today = new Date();
   const yyyy = today.getFullYear();
   const mm = String(today.getMonth() + 1).padStart(2, '0');
