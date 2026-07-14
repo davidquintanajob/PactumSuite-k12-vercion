@@ -3,6 +3,8 @@ const path = require('path');
 const axios = require('axios');
 
 const CONFIG_PATH = path.join(process.cwd(), 'config.txt');
+// Al inicio, junto a las otras constantes
+const CONFIG_JSON_PATH = path.join(process.cwd(), 'config.json');
 
 async function getConfig(req, res) {
   try {
@@ -81,8 +83,85 @@ async function getExchangeRate(req, res) {
   }
 }
 
+// Función para leer/crear y devolver el contenido de config.json
+async function getJsonConfig(req, res) {
+  try {
+    let raw;
+    try {
+      raw = await fs.readFile(CONFIG_JSON_PATH, 'utf8');
+    } catch (err) {
+      // Si el archivo no existe, se crea con un objeto vacío
+      if (err.code === 'ENOENT') {
+        const defaultContent = JSON.stringify({}, null, 2);
+        await fs.writeFile(CONFIG_JSON_PATH, defaultContent, 'utf8');
+        return res.status(200).json({});
+      }
+      throw err; // Otro error se propaga
+    }
+
+    // Intentar parsear el contenido
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (parseErr) {
+      return res.status(500).json({
+        error: 'El archivo config.json no contiene un JSON válido.',
+        details: parseErr.message,
+      });
+    }
+    return res.status(200).json(parsed);
+  } catch (error) {
+    return res.status(500).json({
+      error: 'No se pudo leer el archivo config.json.',
+      details: error.message,
+    });
+  }
+}
+
+// Función para actualizar config.json (PUT)
+async function updateJsonConfig(req, res) {
+  try {
+    const body = req.body;
+
+    // Validar que el body sea un objeto o un string parseable a JSON
+    let jsonContent;
+    if (typeof body === 'string') {
+      try {
+        jsonContent = JSON.parse(body);
+      } catch (e) {
+        return res.status(400).json({
+          error: 'El body debe ser un JSON válido (objeto o array).',
+        });
+      }
+    } else if (typeof body === 'object' && body !== null) {
+      jsonContent = body;
+    } else {
+      return res.status(400).json({
+        error: 'El body debe ser un objeto JSON o un string JSON válido.',
+      });
+    }
+
+    // Escribir el archivo con formato legible
+    const content = JSON.stringify(jsonContent, null, 2);
+    await fs.writeFile(CONFIG_JSON_PATH, content, 'utf8');
+
+    return res.status(200).json({
+      message: 'config.json actualizado correctamente.',
+      data: jsonContent,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      error: 'No se pudo escribir el archivo config.json.',
+      details: error.message,
+    });
+  }
+}
+
+// Exportar las nuevas funciones junto con las existentes
 module.exports = {
   getConfig,
   setConfig,
   getExchangeRate,
+  getJsonConfig,      // <-- nuevo
+  updateJsonConfig,   // <-- nuevo
 };

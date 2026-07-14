@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getConfig, setConfig, getExchangeRate } = require('../controllers/configController');
+const { getConfig, setConfig, getExchangeRate, updateJsonConfig, getJsonConfig } = require('../controllers/configController');
 
 /**
  * @openapi
@@ -84,5 +84,72 @@ router.get('/exchange-rate', getExchangeRate);
  *     security: []
  */
 router.post('/config', setConfig);
+
+// ============================================
+// NUEVOS ENDPOINTS PARA config.json
+// ============================================
+
+/**
+ * @openapi
+ * /config/json:
+ *   get:
+ *     tags:
+ *       - Configuration
+ *     summary: Obtener contenido de config.json
+ *     description: |
+ *       Devuelve el contenido del archivo `config.json` ubicado en la raíz del proyecto.
+ *       Si el archivo no existe, se crea automáticamente con un objeto vacío `{}`.
+ *     responses:
+ *       200:
+ *         description: Contenido del archivo config.json
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               additionalProperties: true
+ *       500:
+ *         description: Error al leer o parsear el archivo
+ *     security: []
+ */
+router.get('/config/json', getJsonConfig);
+
+/**
+ * @openapi
+ * /config/json:
+ *   put:
+ *     tags:
+ *       - Configuration
+ *     summary: Actualizar config.json
+ *     description: |
+ *       Reemplaza el contenido de `config.json` con el objeto JSON enviado en el body.
+ *       El body debe ser un objeto JSON válido (o un string JSON). Si no lo es, se devuelve 400.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             additionalProperties: true
+ *           example:
+ *             clave: valor
+ *     responses:
+ *       200:
+ *         description: Archivo actualizado correctamente
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 message:
+ *                   type: string
+ *                 data:
+ *                   type: object
+ *       400:
+ *         description: Body inválido (no es JSON)
+ *       500:
+ *         description: Error al escribir el archivo
+ *     security: []
+ */
+router.put('/config/json', updateJsonConfig);
 
 module.exports = router;

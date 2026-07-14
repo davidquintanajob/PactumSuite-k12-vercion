@@ -1,0 +1,24 @@
+{
+  "productos": [
+    {
+      "id_producto": 3,
+      "nombre": "Cerveza CRISTAL"
+    },
+    {
+      "id_producto": 26,
+      "nombre": "Olla ARROCERA"
+    },
+    {
+      "id_producto": 40,
+      "nombre": "Refrigerador 8.1 P"
+    },
+    {
+      "id_producto": 6,
+      "nombre": "Cable 30 cm"
+    },
+    {
+      "id_producto": 8,
+      "nombre": "Batería 12V 100ah"
+    }
+  ]
+}
