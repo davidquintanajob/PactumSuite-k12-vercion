@@ -72,13 +72,6 @@
           </button>
         </div>
       </form>
-
-      <!--
-      <p class="mt-10 text-center text-sm text-gray-500">
-        ¿No tienes cuenta?
-        <a href="#" class="font-semibold text-blue-600 hover:text-blue-500">Regístrate aquí</a>
-      </p>
-      -->
     </div>
   </div>
 </template>
@@ -133,14 +126,14 @@ const handleLogin = async () => {
     if (data.token && data.usuario) {
       localStorage.setItem('token', data.token);
       localStorage.setItem('usuario', JSON.stringify(data.usuario));
+      
       // After successful login, try to fetch exchange rate and store it as { cambio_moneda: rate }
-      // If exchange-rate fails, fall back to fetching /config as before
       try {
-        const exchRes = await fetch(`${config.public.backendHost}/config`);
+        const exchRes = await fetch(`${config.public.backendHost}/exchange-rate`);
         if (exchRes.ok) {
           const exchData = await exchRes.json().catch(() => null);
-          if (exchData && exchData.cambio_moneda != null) {
-            const cfgObj = { cambio_moneda: Number(exchData.cambio_moneda) };
+          if (exchData && exchData.rate != null) {
+            const cfgObj = { cambio_moneda: Number(exchData.rate) };
             localStorage.setItem('config', JSON.stringify(cfgObj));
           } else {
             // fallback to /config
@@ -163,7 +156,7 @@ const handleLogin = async () => {
             }
           }
         } else {
-          // exch endpoint didn't return ok -> fallback
+          // fallback to /config
           try {
             const cfgRes = await fetch(`${config.public.backendHost}/config`, {
               method: 'GET',
@@ -202,6 +195,33 @@ const handleLogin = async () => {
           console.warn('Error al obtener /config:', err);
         }
       }
+
+      // ============================================================
+      // NUEVO: Obtener productos destacados desde /config/json
+      // ============================================================
+      try {
+        const prodRes = await fetch(`${config.public.backendHost}/config/json`, {
+          headers: {
+            'Accept': 'application/json',
+            'Authorization': data.token || ''
+          }
+        });
+        if (prodRes.ok) {
+          const prodData = await prodRes.json();
+          if (prodData && Array.isArray(prodData.productos)) {
+            localStorage.setItem('productos_destacados', JSON.stringify(prodData.productos));
+          } else {
+            localStorage.setItem('productos_destacados', JSON.stringify([]));
+          }
+        } else {
+          localStorage.setItem('productos_destacados', JSON.stringify([]));
+        }
+      } catch (e) {
+        console.warn('Error al obtener productos destacados:', e);
+        localStorage.setItem('productos_destacados', JSON.stringify([]));
+      }
+      // ============================================================
+
       navigateTo('/');
     } else {
       errorMsg.value = 'Respuesta inesperada del servidor.';

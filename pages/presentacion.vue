@@ -23,6 +23,35 @@
       <!-- COLUMNA IZQUIERDA: Dos columnas (listas) que contienen todos los elementos -->
       <div ref="leftScrollRef" class="w-3/5 h-full bg-surface backdrop-blur-sm border-r border-border overflow-auto custom-scrollbar pb-20">
         <div class="p-4">
+          <!-- SECCIÓN: Productos destacados (desde localStorage) - sin título, imágenes más grandes, bordes redondeados, con precio CUP a la izquierda y código en etiqueta sobre imagen -->
+          <div v-if="productosDestacados.length > 0" class="mb-4 grid grid-cols-5 gap-3">
+            <div 
+              v-for="prod in productosDestacados" 
+              :key="prod.id_producto"
+              class="bg-surface/50 rounded-xl p-2 cursor-pointer hover:bg-surface/80 transition flex flex-col items-start"
+              @click="openModal(prod)"
+            >
+              <div class="relative w-full">
+                <img 
+                  :src="getImagenUrl(prod.foto)" 
+                  :alt="prod.nombre" 
+                  class="w-full h-36 object-contain rounded-xl bg-border/20"
+                  @error="handleImageError" 
+                  loading="lazy"
+                />
+                <!-- Etiqueta de código USD en la esquina inferior derecha de la imagen -->
+                <div v-if="prod.precio_usd" class="absolute bottom-2 right-2 bg-black/70 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
+                  Código {{ prod.precio_usd.toFixed(2) }}
+                </div>
+              </div>
+              <div class="mt-1 text-sm font-medium text-textBase text-left line-clamp-1 w-full">{{ prod.nombre }}</div>
+              <!-- Precio CUP alineado a la izquierda -->
+              <div class="text-accent font-bold text-sm w-full text-left">
+                ${{ formatearPrecioCUP(prod.precio) }}
+              </div>
+            </div>
+          </div>
+
           <div v-if="isLoading" class="space-y-2">
             <div v-for="i in 10" :key="i" class="h-12 bg-border/50 rounded animate-pulse"></div>
           </div>
@@ -57,22 +86,22 @@
         </div>
       </div>
 
-      <!-- COLUMNA DERECHA: Grid con imágenes -->
+      <!-- COLUMNA DERECHA: Grid con imágenes (estilo compacto) -->
       <div ref="rightScrollRef" class="w-2/5 h-full overflow-y-auto p-4 custom-scrollbar pb-20">
         <div v-if="isLoading" class="grid grid-cols-2 md:grid-cols-2 gap-4">
           <div v-for="i in 6" :key="i" class="bg-surface rounded-xl shadow-lg overflow-hidden animate-pulse">
             <div class="aspect-square bg-border/30"></div>
-            <div class="p-3 space-y-2">
-              <div class="h-5 bg-border/50 rounded w-3/4"></div>
-              <div class="h-4 bg-border/50 rounded w-1/2"></div>
-              <div class="h-6 bg-border/50 rounded w-full"></div>
+            <div class="p-2 space-y-1">
+              <div class="h-4 bg-border/50 rounded w-3/4"></div>
+              <div class="h-3 bg-border/50 rounded w-1/2"></div>
+              <div class="h-5 bg-border/50 rounded w-full"></div>
             </div>
           </div>
         </div>
         <div v-else-if="productosFiltrados.length === 0" class="text-center py-20 text-textSoft">
           No hay productos disponibles
         </div>
-        <div v-else class="grid grid-cols-2 md:grid-cols-2 gap-4">
+        <div v-else class="grid grid-cols-2 md:grid-cols-2 gap-3">
           <div 
             v-for="producto in rightProducts" 
             :key="producto.id_producto"
@@ -95,21 +124,21 @@
                 Garantía: {{ producto.garantia_dias }} días
               </div>
             </div>
-            <div class="p-3 flex flex-col flex-1">
-              <h3 class="text-base md:text-lg font-bold text-accent line-clamp-2 break-words">
+            <div class="p-2 flex flex-col flex-1">
+              <h3 class="text-sm md:text-base font-bold text-accent line-clamp-2 break-words">
                 {{ producto.nombre }}
               </h3>
-              <p class="text-xs text-primary mb-1">{{ producto.unidadMedida }}</p>
-              <div class="mt-auto pt-2">
-                <div class="flex items-baseline gap-2 flex-wrap">
-                  <span class="text-xl md:text-2xl font-extrabold text-accent">
+              <p class="text-[10px] text-primary mb-0.5">{{ producto.unidadMedida }}</p>
+              <div class="mt-auto pt-1">
+                <div class="flex items-baseline gap-1 flex-wrap">
+                  <span class="text-lg md:text-xl font-extrabold text-accent">
                     ${{ formatearPrecio(producto.precio) }}
                   </span>
                 </div>
-                <div v-if="producto.precio_usd" class="text-xs text-primary">
+                <div v-if="producto.precio_usd" class="text-[10px] text-primary">
                   Código {{ producto.precio_usd.toFixed(2) }}
                 </div>
-                <div class="flex justify-between items-center mt-1">
+                <div class="flex justify-between items-center mt-0.5">
                   <div v-if="producto.garantia_dias > 0" class="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full">
                     {{ producto.garantia_dias }} días garantía
                   </div>
@@ -124,7 +153,7 @@
     <!-- Modal de detalle del producto -->
     <div v-if="showModal" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" @click.self="closeModal">
       <div class="bg-surface rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-border relative animate-fadeIn">
-        <!-- Botón cerrar (discreto) -->
+        <!-- Botón cerrar -->
         <button 
           @click="closeModal"
           class="absolute top-3 right-3 text-textSoft hover:text-accent transition-colors text-2xl leading-none p-1 z-10"
@@ -135,14 +164,14 @@
 
         <div class="p-6">
           <div class="flex flex-col md:flex-row gap-6">
-            <!-- Imagen principal (clickeable) -->
+            <!-- Imagen principal -->
             <div class="md:w-1/2 flex-shrink-0">
               <img 
                 :src="getImagenUrl(selectedProductoModal?.foto)" 
                 :alt="selectedProductoModal?.nombre"
                 class="w-full h-auto object-contain rounded-lg bg-border/20 p-2 cursor-pointer hover:brightness-90 transition"
                 @error="handleImageError"
-                @click="openImagePreview(getImagenUrl(selectedProductoModal?.foto))"
+                @click="openImagePreview(getImagenUrl(selectedProductoModal?.foto), selectedProductoModal)"
               />
             </div>
             <!-- Detalles -->
@@ -168,7 +197,7 @@
               <div v-if="selectedProductoModal?.nota" class="mt-2 text-sm text-textSoft border-t border-border pt-2">
                 <span class="font-semibold">Nota:</span> {{ selectedProductoModal.nota }}
               </div>
-              <!-- Galería de imágenes (clickeables) -->
+              <!-- Galería de imágenes -->
               <div v-if="selectedProductoModal?.galerias && selectedProductoModal.galerias.length > 0" class="mt-4">
                 <p class="text-xs text-textSoft mb-1">Galería de imágenes:</p>
                 <div class="flex gap-2 overflow-x-auto pb-2">
@@ -179,7 +208,7 @@
                     alt="Galería"
                     class="w-16 h-16 object-cover rounded-md border border-border/50 flex-shrink-0 cursor-pointer hover:brightness-90 transition"
                     @error="handleImageError"
-                    @click="openImagePreview(getImagenUrl(img))"
+                    @click="openImagePreview(getImagenUrl(img), selectedProductoModal)"
                   />
                 </div>
               </div>
@@ -189,7 +218,7 @@
       </div>
     </div>
 
-    <!-- Lightbox para vista grande de imagen -->
+    <!-- Lightbox para vista grande de imagen (con badge de garantía) -->
     <div v-if="previewImage" class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/90 backdrop-blur-sm" @click.self="closeImagePreview">
       <button 
         @click="closeImagePreview"
@@ -198,11 +227,18 @@
       >
         &times;
       </button>
-      <img 
-        :src="previewImage" 
-        alt="Vista ampliada"
-        class="max-w-[95vw] max-h-[95vh] object-contain rounded-lg shadow-2xl"
-      />
+      <div class="relative max-w-[95vw] max-h-[95vh]">
+        <img 
+          :src="previewImage" 
+          alt="Vista ampliada"
+          class="max-w-[95vw] max-h-[95vh] object-contain rounded-lg shadow-2xl"
+        />
+        <!-- Badge de garantía en la parte inferior derecha de la imagen -->
+        <div v-if="previewProducto?.garantia_dias > 0" 
+             class="absolute bottom-4 right-4 bg-yellow-500 text-black text-xs font-bold px-3 py-1.5 rounded-full shadow-lg">
+          Garantía: {{ previewProducto.garantia_dias }} días
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -226,6 +262,7 @@ let autoCloseTimeout = null;
 
 // Estado del lightbox
 const previewImage = ref(null);
+const previewProducto = ref(null);
 let previewCloseTimeout = null;
 
 const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="%239ca3af"%3E%3Cpath stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /%3E%3C/svg%3E';
@@ -237,13 +274,33 @@ const productosFiltrados = computed(() => {
   });
 });
 
-// Left columns: always two columns with balanced distribution
+// Productos destacados desde localStorage
+const productosDestacados = computed(() => {
+  try {
+    const raw = localStorage.getItem('productos_destacados');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const ids = parsed.map(p => Number(p.id_producto || p)).filter(id => id > 0);
+    return productosFiltrados.value.filter(p => ids.includes(Number(p.id_producto)));
+  } catch (e) {
+    console.warn('Error al leer productos destacados:', e);
+    return [];
+  }
+});
+
+// Left columns
 const leftCols = computed(() => {
   const arr = productosFiltrados.value || [];
   const n = arr.length;
   if (n === 0) return [[], []];
   const half = Math.ceil(n / 2);
   return [arr.slice(0, half), arr.slice(half)];
+});
+
+// Right side: solo productos con foto
+const rightProducts = computed(() => {
+  return productosFiltrados.value.filter(p => p && p.foto);
 });
 
 const getImagenUrl = (fotoPath) => {
@@ -279,7 +336,7 @@ const handleImageError = (event) => {
   event.target.onerror = null;
 };
 
-// Funciones del modal
+// Modal
 const openModal = (producto) => {
   if (!producto) return;
   selectedProductoModal.value = producto;
@@ -296,18 +353,17 @@ const closeModal = () => {
     clearTimeout(autoCloseTimeout);
     autoCloseTimeout = null;
   }
-  // Cerrar también el lightbox si está abierto
   closeImagePreview();
   setTimeout(() => {
     if (!showModal.value) selectedProductoModal.value = null;
   }, 300);
 };
 
-// Funciones del lightbox
-const openImagePreview = (url) => {
+// Lightbox
+const openImagePreview = (url, producto) => {
   if (!url || url === PLACEHOLDER_IMG) return;
   previewImage.value = url;
-  // Reiniciar temporizador de cierre del lightbox (10s)
+  previewProducto.value = producto || null;
   if (previewCloseTimeout) clearTimeout(previewCloseTimeout);
   previewCloseTimeout = setTimeout(() => {
     closeImagePreview();
@@ -316,13 +372,14 @@ const openImagePreview = (url) => {
 
 const closeImagePreview = () => {
   previewImage.value = null;
+  previewProducto.value = null;
   if (previewCloseTimeout) {
     clearTimeout(previewCloseTimeout);
     previewCloseTimeout = null;
   }
 };
 
-// Scroll automático bidireccional
+// Auto-scroll
 let scrollIntervals = {};
 let scrollDirections = {};
 
@@ -396,12 +453,7 @@ const initAutoScroll = () => {
   });
 };
 
-// Right side: only products that have an image path
-const rightProducts = computed(() => {
-  return productosFiltrados.value.filter(p => p && p.foto);
-});
-
-// Carga de productos desde la API real
+// Fetch productos
 const fetchProductos = async () => {
   isLoading.value = true;
   errorBanner.value = null;
@@ -487,6 +539,12 @@ onBeforeUnmount(() => {
   overflow: hidden;
   word-break: break-word;
 }
+.line-clamp-1 {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 
 .min-h-screen {
   height: 100vh;
@@ -501,23 +559,19 @@ onBeforeUnmount(() => {
   scrollbar-width: thin;
   scrollbar-color: #D4A017 #111111;
 }
-
 .custom-scrollbar::-webkit-scrollbar {
   width: 10px;
   height: 10px;
   background: #111111;
 }
-
 .custom-scrollbar::-webkit-scrollbar-track {
   background: rgba(58, 43, 8, 0.15);
 }
-
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(212, 160, 23, 0.8);
   border-radius: 9999px;
   border: 2px solid #111111;
 }
-
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #F4C542;
 }
@@ -535,6 +589,10 @@ onBeforeUnmount(() => {
     display: block;
     overflow-x: auto;
     white-space: nowrap;
+  }
+  /* Ajuste para los destacados en móvil: una columna con menos columnas */
+  .grid-cols-5 {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   }
 }
 
@@ -595,13 +653,13 @@ onBeforeUnmount(() => {
 .tables-wrapper .cell .font-medium { font-size: 0.95rem; }
 .tables-wrapper thead th { padding: 0.28rem 0.4rem; font-size: 0.9rem; }
 
+/* Ocultar scrollbar por defecto en tablas */
 .tables-wrapper tbody.chunk-body,
 .pactum-local .custom-scrollbar,
 .pactum-local__footer ~ .pactum-local .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-
 .tables-wrapper tbody.chunk-body::-webkit-scrollbar,
 .pactum-local .custom-scrollbar::-webkit-scrollbar,
 .pactum-local__footer ~ .pactum-local .custom-scrollbar::-webkit-scrollbar {
@@ -619,12 +677,10 @@ onBeforeUnmount(() => {
   border-radius: 9999px;
   border: 2px solid transparent;
 }
-
 .tables-wrapper tbody.chunk-body:hover::-webkit-scrollbar-thumb,
 .pactum-local .custom-scrollbar:hover::-webkit-scrollbar-thumb {
   background: rgba(255,255,255,0.04);
 }
-
 .tables-wrapper tbody.chunk-body:hover,
 .pactum-local .custom-scrollbar:hover {
   scrollbar-color: rgba(255,255,255,0.04) transparent;
