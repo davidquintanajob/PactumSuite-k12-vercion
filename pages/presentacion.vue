@@ -41,7 +41,7 @@
                 />
                 <!-- Etiqueta de código USD en la esquina inferior derecha de la imagen -->
                 <div v-if="prod.precio_usd" class="absolute bottom-2 right-2 bg-black/70 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
-                  Código {{ prod.precio_usd.toFixed(2) }}
+                  Código {{ formatearPrecioUSD(prod.precio_usd) }}
                 </div>
               </div>
               <div class="mt-1 text-sm font-medium text-textBase text-left line-clamp-1 w-full">{{ prod.nombre }}</div>
@@ -63,7 +63,7 @@
               <thead class="sticky top-0 bg-primary/10 backdrop-blur-md rounded-t-lg">
                 <tr class="border-b border-border">
                   <th class="py-3 px-2 font-semibold text-primary nombre-col">Producto</th>
-                  <th class="py-3 px-2 font-semibold text-primary cup-col">Precio (C/U)</th>
+                  <th class="py-2 px-2 font-semibold text-primary cup-col whitespace-nowrap text-sm">Precio (C/U)</th>
                   <th class="py-3 px-2 font-semibold text-primary usd-col">Código</th>
                 </tr>
               </thead>
@@ -136,7 +136,7 @@
                   </span>
                 </div>
                 <div v-if="producto.precio_usd" class="text-[10px] text-primary">
-                  Código {{ producto.precio_usd.toFixed(2) }}
+                  Código {{ formatearPrecioUSD(producto.precio_usd) }}
                 </div>
                 <div class="flex justify-between items-center mt-0.5">
                   <div v-if="producto.garantia_dias > 0" class="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full">
@@ -181,7 +181,9 @@
               <p class="text-sm text-textSoft">Unidad de medida: {{ selectedProductoModal?.unidadMedida }}</p>
               <div class="flex items-baseline gap-3">
                 <span class="text-3xl font-extrabold text-accent">${{ formatearPrecio(selectedProductoModal?.precio) }}</span>
-                <span v-if="selectedProductoModal?.precio_usd" class="text-sm text-primary">(Código {{ selectedProductoModal.precio_usd.toFixed(2) }})</span>
+                <span v-if="selectedProductoModal?.precio_usd" class="text-sm text-primary">
+                  (Código {{ formatearPrecioUSD(selectedProductoModal.precio_usd) }})
+                </span>
               </div>
               <div class="flex flex-wrap gap-2 mt-2">
                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="selectedProductoModal?.cantidadExistencia > 0 ? 'bg-green-500/20 text-green-400' : 'bg-danger/20 text-danger'">
@@ -310,26 +312,20 @@ const getImagenUrl = (fotoPath) => {
   return `${baseUrl}${fotoPath}`;
 };
 
-const formatearPrecio = (value) => {
+// Funciones de formateo con Intl.NumberFormat para mayor consistencia
+const formatearNumero = (value, decimales = 2, locale = 'es-ES') => {
   if (value === undefined || value === null) return '0';
   const num = Number(value);
   if (isNaN(num)) return '0';
-  return num.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  }).format(num);
 };
 
-const formatearPrecioCUP = (value) => {
-  if (value === undefined || value === null) return '0';
-  const num = Number(value);
-  if (isNaN(num)) return '0';
-  return num.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-};
-
-const formatearPrecioUSD = (value) => {
-  if (value === undefined || value === null) return '0.00';
-  const num = Number(value);
-  if (isNaN(num)) return '0.00';
-  return num.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-};
+const formatearPrecio = (value) => formatearNumero(value, 2);
+const formatearPrecioCUP = (value) => formatearNumero(value, 0);
+const formatearPrecioUSD = (value) => formatearNumero(value, 2);
 
 const handleImageError = (event) => {
   event.target.src = PLACEHOLDER_IMG;
