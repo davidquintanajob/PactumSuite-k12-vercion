@@ -320,6 +320,7 @@ function loadCambioMoneda() {
     const cfg = localStorage.getItem('config');
     if (cfg) {
       const parsed = JSON.parse(cfg);
+      
       const cm = Number(parsed?.cambio_moneda);
       cambioMoneda.value = (cm && cm > 0) ? cm : 1;
     } else {
@@ -364,15 +365,6 @@ const transferQrImageSrc = computed(() => {
   return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(transferQrData.value)}`;
 });
 
-watch([selectedCuentaBancariaId, usuarioTelefono, transferQrData], () => {
-  console.log('[VentaModalSell] QR debug', {
-    selectedCuentaBancariaId: selectedCuentaBancariaId.value,
-    selectedCuentaBancaria: selectedCuentaBancaria.value,
-    usuarioTelefono: usuarioTelefono.value,
-    transferQrData: transferQrData.value,
-    transferQrImageSrc: transferQrImageSrc.value
-  });
-}, { immediate: true });
 
 function extractPhoneFromObject(obj) {
   if (!obj || typeof obj !== 'object') return '';
@@ -395,15 +387,12 @@ function extractPhoneFromObject(obj) {
 function loadUsuarioTelefono() {
   try {
     const raw = localStorage.getItem('user') || localStorage.getItem('usuario');
-    console.log('[VentaModalSell] loadUsuarioTelefono raw localStorage', raw);
     if (!raw) {
       usuarioTelefono.value = '';
-      console.log('[VentaModalSell] no user data found in localStorage');
       return;
     }
     const u = JSON.parse(raw);
     usuarioTelefono.value = extractPhoneFromObject(u) || '';
-    console.log('[VentaModalSell] extracted usuarioTelefono', usuarioTelefono.value, 'from user object', u);
   } catch (e) {
     usuarioTelefono.value = '';
     console.error('[VentaModalSell] loadUsuarioTelefono error', e);
@@ -1089,14 +1078,12 @@ async function submit() {
         return ventaObj;
       })
     };
-    console.log(JSON.stringify(body,null,2));
     
     // show loading
     isSubmitting.value = true;
     loadingBanner.value = { title: 'Creando ventas', description: 'Enviando datos al servidor...', type: 'info' };
     
     try {
-      console.log(JSON.stringify(body,null,2));
       
       const resp = await fetch(`${config.public.backendHost}/ListaVenta/createWithVentas`, {
         method: 'POST',

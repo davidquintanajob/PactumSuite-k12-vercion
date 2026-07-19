@@ -130,7 +130,7 @@ const handleLogin = async () => {
       // After successful login, try to fetch exchange rate and store it as { cambio_moneda: rate }
       try {
         const exchRes = await fetch(`${config.public.backendHost}/exchange-rate`);
-        if (exchRes.ok) {
+        if (false) {
           const exchData = await exchRes.json().catch(() => null);
           if (exchData && exchData.rate != null) {
             const cfgObj = { cambio_moneda: Number(exchData.rate) };
@@ -145,6 +145,7 @@ const handleLogin = async () => {
                   'Authorization': data.token || ''
                 }
               });
+              
               if (cfgRes.ok) {
                 const cfgData = await cfgRes.json();
                 localStorage.setItem('config', JSON.stringify(cfgData));
