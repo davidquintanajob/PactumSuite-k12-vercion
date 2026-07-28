@@ -67,7 +67,7 @@
                   <th class="py-3 px-2 font-semibold text-primary usd-col">Código</th>
                 </tr>
               </thead>
-              <tbody class="chunk-body">
+              <tbody class="chunk-body auto-scroll-container">
                 <tr 
                   v-for="producto in col" 
                   :key="producto.id_producto" 
@@ -87,7 +87,7 @@
       </div>
 
       <!-- COLUMNA DERECHA: Grid con imágenes (estilo compacto) -->
-      <div ref="rightScrollRef" class="w-2/5 h-full overflow-y-auto p-4 custom-scrollbar pb-20">
+      <div ref="rightScrollRef" class="w-2/5 h-full overflow-y-auto p-4 custom-scrollbar pb-20 auto-scroll-container">
         <div v-if="isLoading" class="grid grid-cols-2 md:grid-cols-2 gap-4">
           <div v-for="i in 6" :key="i" class="bg-surface rounded-xl shadow-lg overflow-hidden animate-pulse">
             <div class="aspect-square bg-border/30"></div>
@@ -375,33 +375,24 @@ const closeImagePreview = () => {
   }
 };
 
-// Auto-scroll
+// Auto-scroll (carrusel infinito: siempre hacia abajo, reinicia al llegar al final)
 let scrollIntervals = {};
-let scrollDirections = {};
 
 const startAutoScroll = (containerRefOrElement, side) => {
   const container = containerRefOrElement && containerRefOrElement.value ? containerRefOrElement.value : containerRefOrElement;
   if (!container) return;
   const step = 0.8;
-  if (!scrollDirections[side]) scrollDirections[side] = 1;
 
   const scroll = () => {
     if (!container) return;
     const maxScroll = container.scrollHeight - container.clientHeight;
     if (maxScroll <= 0) return;
 
-    let newScrollTop = container.scrollTop + (step * scrollDirections[side]);
+    let newScrollTop = container.scrollTop + step;
     if (newScrollTop >= maxScroll) {
-      newScrollTop = maxScroll - 1;
-      scrollDirections[side] = -1;
-    } else if (newScrollTop <= 0) {
-      newScrollTop = 1;
-      scrollDirections[side] = 1;
-    }
-
-    try {
-      container.scrollTo({ top: newScrollTop, behavior: 'smooth' });
-    } catch (e) {
+      // Reinicio instantáneo al inicio (carrusel infinito)
+      container.scrollTop = 0;
+    } else {
       container.scrollTop = newScrollTop;
     }
   };
@@ -415,13 +406,11 @@ const stopAutoScroll = (side = null) => {
     if (scrollIntervals[side]) {
       clearInterval(scrollIntervals[side]);
       delete scrollIntervals[side];
-      delete scrollDirections[side];
     }
   } else {
     Object.keys(scrollIntervals).forEach(s => {
       clearInterval(scrollIntervals[s]);
       delete scrollIntervals[s];
-      delete scrollDirections[s];
     });
   }
 };
@@ -547,8 +536,9 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.overflow-y-auto {
-  scroll-behavior: smooth;
+/* Forzamos scroll-behavior: auto para los contenedores con auto-scroll */
+.auto-scroll-container {
+  scroll-behavior: auto !important;
 }
 
 .custom-scrollbar {

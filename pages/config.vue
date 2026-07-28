@@ -52,16 +52,31 @@
       </button>
     </div>
 
-    <!-- Campo de moneda del software -->
+    <!-- Campo de moneda del software + botón guardar cambio -->
     <label class="block mb-2 font-medium">Cambio Moneda del Software (USD ↔ CUP)</label>
     <p class="text-sm text-gray-500 mb-3">
-      Este valor se usará en la aplicación para calcular automaticamente precios y costos por todos los usuarios del
+      Este valor se usará en la aplicación para calcular automáticamente precios y costos por todos los usuarios del
       sistema.
     </p>
-    <input type="number" v-model="cambio" placeholder="Ej: 485.00" step="0.01" min="0"
-      class="border border-gray-300 p-3 w-full mb-4 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+    <div class="flex items-start gap-2">
+      <input type="number" v-model="cambio" placeholder="Ej: 485.00" step="0.01" min="0"
+        class="border border-gray-300 p-3 w-full rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500" />
+      <button @click="saveCambioMoneda" :disabled="savingCambio || !cambio"
+        class="bg-blue-600 hover:bg-blue-700 text-white py-2 px-4 rounded font-medium disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors whitespace-nowrap">
+        {{ savingCambio ? 'Guardando...' : 'Guardar cambio' }}
+      </button>
+    </div>
 
-      
+    <!-- Indicador de diferencia (junto al botón de cambio) -->
+    <div class="mt-3 text-sm text-gray-500">
+      <span v-if="currentUsdRate && cambio">
+        Diferencia:
+        <span :class="Math.abs(Number(cambio) - currentUsdRate) > 5 ? 'text-amber-600' : 'text-green-600'">
+          {{ (Number(cambio) - currentUsdRate).toFixed(2) }} CUP
+        </span>
+      </span>
+    </div>
+
     <!-- NUEVA SECCIÓN: Productos seleccionados (hasta 5) -->
     <div class="mt-8 pt-6 border-t border-gray-200">
       <h2 class="text-lg font-semibold text-gray-800 mb-4">Productos destacados (hasta 5)</h2>
@@ -105,22 +120,14 @@
         + Agregar producto
       </button>
       <p v-else class="text-sm text-gray-400">Límite de 5 productos alcanzado.</p>
-    </div>
 
-    
-    <div class="flex items-center justify-between">
-      <div class="text-sm text-gray-500">
-        <span v-if="currentUsdRate && cambio">
-          Diferencia:
-          <span :class="Math.abs(Number(cambio) - currentUsdRate) > 5 ? 'text-amber-600' : 'text-green-600'">
-            {{ (Number(cambio) - currentUsdRate).toFixed(2) }} CUP
-          </span>
-        </span>
+      <!-- Botón guardar productos destacados -->
+      <div class="mt-4">
+        <button @click="saveProductosDestacados" :disabled="savingProductos"
+          class="bg-green-600 hover:bg-green-700 text-white py-2 px-6 rounded font-medium disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors">
+          {{ savingProductos ? 'Guardando...' : 'Guardar productos destacados' }}
+        </button>
       </div>
-      <button @click="save" :disabled="saving || !cambio"
-        class="bg-blue-600 hover:bg-blue-700 text-white py-2 px-6 rounded font-medium disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors">
-        {{ saving ? 'Guardando...' : 'Guardar cambios' }}
-      </button>
     </div>
 
     <!-- Modales existentes (sin cambios) -->
@@ -223,11 +230,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 const config = useRuntimeConfig()
 import Navbar from '@/components/Navbar.vue'
 import Modal from '@/components/Modal.vue'
-import SelectSearchAPI from '@/components/SelectSearchAPI.vue'   // Importamos el componente
+import SelectSearchAPI from '@/components/SelectSearchAPI.vue'
 
 // -------------------- Funciones de autenticación --------------------
 const getAuthHeaders = () => {
@@ -240,13 +247,14 @@ const getAuthHeaders = () => {
 
 // -------------------- Estado de cambio de moneda y tasa --------------------
 const cambio = ref('')
-const saving = ref(false)
+const savingCambio = ref(false)
 const currentUsdRate = ref(null)
 const currentEurRate = ref(null)
 const loadingRate = ref(false)
 
 // -------------------- Estado de productos seleccionados --------------------
-const productosSeleccionados = ref([])   // Array de { id_producto, nombre }
+const productosSeleccionados = ref([])
+const savingProductos = ref(false)
 
 // Función para agregar un nuevo slot de producto (hasta 5)
 const agregarProducto = () => {
@@ -258,18 +266,14 @@ const agregarProducto = () => {
 // Limpiar un producto (quitar selección)
 const limpiarProducto = (index) => {
   productosSeleccionados.value[index] = { id_producto: null, nombre: '' }
-  // Opcional: si el slot queda vacío, podemos eliminarlo del array para que no queden slots vacíos.
-  // Pero para mantener la cantidad de slots fijos, mejor lo dejamos vacío.
 }
 
 // Manejar selección de producto desde SelectSearchAPI
 const onProductoSeleccionado = (producto, index) => {
   if (!producto) {
-    // Si se deselecciona, limpiar
     productosSeleccionados.value[index] = { id_producto: null, nombre: '' }
     return
   }
-  // Actualizar el slot con el producto seleccionado
   productosSeleccionados.value[index] = {
     id_producto: producto.id_producto || producto.id,
     nombre: producto.nombre || producto.label || ''
@@ -288,24 +292,18 @@ const cargarProductosDesdeBackend = async () => {
       return
     }
     const data = await response.json()
-    // Se espera que el objeto tenga una propiedad "productos" (array de { id_producto, nombre })
     if (data && Array.isArray(data.productos)) {
-      // Asegurar que no haya más de 5
       const prods = data.productos.slice(0, 5)
-      // Rellenar hasta 5 con objetos vacíos si es necesario
       while (prods.length < 5) {
         prods.push({ id_producto: null, nombre: '' })
       }
       productosSeleccionados.value = prods
     } else {
-      // Si no hay productos, inicializar con 5 slots vacíos
       productosSeleccionados.value = Array(5).fill({ id_producto: null, nombre: '' })
     }
-    // Guardar en localStorage como respaldo
     localStorage.setItem('productos_destacados', JSON.stringify(productosSeleccionados.value))
   } catch (error) {
     console.error('Error al cargar productos desde config.json:', error)
-    // Fallback: intentar cargar desde localStorage
     const local = localStorage.getItem('productos_destacados')
     if (local) {
       try {
@@ -319,14 +317,12 @@ const cargarProductosDesdeBackend = async () => {
         }
       } catch (e) {}
     }
-    // Si no hay nada, inicializar con 5 slots vacíos
     productosSeleccionados.value = Array(5).fill({ id_producto: null, nombre: '' })
   }
 }
 
 // Guardar productos en el backend (PUT /config/json)
 const guardarProductosEnBackend = async () => {
-  // Filtrar los que tienen id_producto
   const productosParaGuardar = productosSeleccionados.value
     .filter(p => p.id_producto)
     .map(p => ({ id_producto: p.id_producto, nombre: p.nombre }))
@@ -346,7 +342,6 @@ const guardarProductosEnBackend = async () => {
       console.error('Error al guardar productos en config.json:', response.statusText)
       throw new Error('No se pudo guardar la lista de productos')
     }
-    // Guardar también en localStorage
     localStorage.setItem('productos_destacados', JSON.stringify(productosSeleccionados.value))
   } catch (error) {
     console.error('Error en guardarProductosEnBackend:', error)
@@ -367,7 +362,7 @@ const progressCurrent = ref(0)
 const progressTotal = ref(0)
 const updateErrors = ref([])
 
-// -------------------- Funciones existentes (con modificaciones en save) --------------------
+// -------------------- Funciones existentes (modificadas) --------------------
 onMounted(async () => {
   fetchExchangeRate()
 
@@ -388,7 +383,6 @@ onMounted(async () => {
     console.error('Error al obtener configuración:', error)
   }
 
-  // Cargar productos desde /config/json
   await cargarProductosDesdeBackend()
 })
 
@@ -498,11 +492,9 @@ const updateProductPrices = async (selectedCurrency) => {
 
       try {
         if (selectedCurrency === 'CUP') {
-          // Costo en CUP (ya existente)
           updateBody.costo = Math.round(producto.costo_usd * Number(cambio.value))
           updateBody.precio = Math.round(producto.precio_usd * Number(cambio.value))
         } else if (selectedCurrency === 'USD') {
-          // Costo en USD (ya existente)
           updateBody.costo_usd = Math.round((producto.costo / Number(cambio.value)) * 100000) / 100000
           updateBody.precio_usd = Math.round((producto.precio / Number(cambio.value)) * 100000) / 100000
         }
@@ -541,11 +533,12 @@ const updateProductPrices = async (selectedCurrency) => {
   }
 }
 
-// Función save modificada: guarda cambio_moneda en config.txt y productos en config.json
-const save = async () => {
-  saving.value = true
+// -------------------- Nuevas funciones separadas --------------------
+// Guardar solo el cambio de moneda (y disparar la actualización de precios)
+const saveCambioMoneda = async () => {
+  savingCambio.value = true
   try {
-    // 1. Guardar cambio_moneda en config.txt (POST /config)
+    // Guardar cambio_moneda en config.txt (POST /config)
     const payload = { cambio_moneda: Number(cambio.value) }
     await fetch(`${config.public.backendHost}/config`, {
       method: 'POST',
@@ -565,16 +558,28 @@ const save = async () => {
       console.warn('No se pudo actualizar localStorage', e)
     }
 
-    // 2. Guardar productos en config.json (PUT /config/json)
-    await guardarProductosEnBackend()
-
-    // 3. Mostrar modal de elección de precios (existente)
+    // Abrir modal de elección de precios (lógica existente)
     openPriceChoiceModal()
   } catch (e) {
     console.error(e)
-    alert('Error al guardar cambios')
+    alert('Error al guardar el cambio de moneda')
   } finally {
-    saving.value = false
+    savingCambio.value = false
+  }
+}
+
+// Guardar solo los productos destacados
+const saveProductosDestacados = async () => {
+  savingProductos.value = true
+  try {
+    await guardarProductosEnBackend()
+    // Podemos agregar un mensaje de éxito opcional
+    // alert('Productos destacados guardados correctamente') // o usar un toast
+  } catch (e) {
+    console.error(e)
+    alert('Error al guardar los productos destacados')
+  } finally {
+    savingProductos.value = false
   }
 }
 </script>
