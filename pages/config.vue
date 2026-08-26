@@ -77,11 +77,11 @@
       </span>
     </div>
 
-    <!-- NUEVA SECCIÓN: Productos seleccionados (hasta 5) -->
+    <!-- NUEVA SECCIÓN: Productos seleccionados (hasta 10) -->
     <div class="mt-8 pt-6 border-t border-gray-200">
-      <h2 class="text-lg font-semibold text-gray-800 mb-4">Productos destacados (hasta 5)</h2>
+      <h2 class="text-lg font-semibold text-gray-800 mb-4">Productos destacados (hasta 10)</h2>
       <p class="text-sm text-gray-500 mb-4">
-        Selecciona hasta 5 productos que se mostrarán en la sección de inicio o en otros lugares.
+        Selecciona hasta 10 productos que se mostrarán en la sección de inicio o en otros lugares.
       </p>
 
       <div v-for="(prod, index) in productosSeleccionados" :key="index" class="flex items-center gap-2 mb-3">
@@ -111,15 +111,15 @@
         </button>
       </div>
 
-      <!-- Botón para agregar un nuevo producto (si hay menos de 5) -->
+      <!-- Botón para agregar un nuevo producto (si hay menos de 10) -->
       <button
-        v-if="productosSeleccionados.length < 5"
+        v-if="productosSeleccionados.length < MAX_FEATURED_PRODUCTS"
         @click="agregarProducto"
         class="text-sm text-blue-600 hover:text-blue-800 font-medium"
       >
         + Agregar producto
       </button>
-      <p v-else class="text-sm text-gray-400">Límite de 5 productos alcanzado.</p>
+      <p v-else class="text-sm text-gray-400">Límite de 10 productos alcanzado.</p>
 
       <!-- Botón guardar productos destacados -->
       <div class="mt-4">
@@ -255,10 +255,11 @@ const loadingRate = ref(false)
 // -------------------- Estado de productos seleccionados --------------------
 const productosSeleccionados = ref([])
 const savingProductos = ref(false)
+const MAX_FEATURED_PRODUCTS = 10
 
-// Función para agregar un nuevo slot de producto (hasta 5)
+// Función para agregar un nuevo slot de producto (hasta 10)
 const agregarProducto = () => {
-  if (productosSeleccionados.value.length < 5) {
+  if (productosSeleccionados.value.length < MAX_FEATURED_PRODUCTS) {
     productosSeleccionados.value.push({ id_producto: null, nombre: '' })
   }
 }
@@ -293,13 +294,13 @@ const cargarProductosDesdeBackend = async () => {
     }
     const data = await response.json()
     if (data && Array.isArray(data.productos)) {
-      const prods = data.productos.slice(0, 5)
-      while (prods.length < 5) {
+      const prods = data.productos.slice(0, MAX_FEATURED_PRODUCTS)
+      while (prods.length < MAX_FEATURED_PRODUCTS) {
         prods.push({ id_producto: null, nombre: '' })
       }
       productosSeleccionados.value = prods
     } else {
-      productosSeleccionados.value = Array(5).fill({ id_producto: null, nombre: '' })
+      productosSeleccionados.value = Array.from({ length: MAX_FEATURED_PRODUCTS }, () => ({ id_producto: null, nombre: '' }))
     }
     localStorage.setItem('productos_destacados', JSON.stringify(productosSeleccionados.value))
   } catch (error) {
@@ -309,15 +310,15 @@ const cargarProductosDesdeBackend = async () => {
       try {
         const parsed = JSON.parse(local)
         if (Array.isArray(parsed) && parsed.length) {
-          productosSeleccionados.value = parsed.slice(0, 5)
-          while (productosSeleccionados.value.length < 5) {
+          productosSeleccionados.value = parsed.slice(0, MAX_FEATURED_PRODUCTS)
+          while (productosSeleccionados.value.length < MAX_FEATURED_PRODUCTS) {
             productosSeleccionados.value.push({ id_producto: null, nombre: '' })
           }
           return
         }
       } catch (e) {}
     }
-    productosSeleccionados.value = Array(5).fill({ id_producto: null, nombre: '' })
+    productosSeleccionados.value = Array.from({ length: MAX_FEATURED_PRODUCTS }, () => ({ id_producto: null, nombre: '' }))
   }
 }
 

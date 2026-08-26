@@ -21,33 +21,37 @@
     <!-- Layout de dos columnas -->
     <div class="flex w-full flex-1 h-full">
       <!-- COLUMNA IZQUIERDA: Dos columnas (listas) que contienen todos los elementos -->
-      <div ref="leftScrollRef" class="w-3/5 h-full bg-surface backdrop-blur-sm border-r border-border overflow-auto custom-scrollbar pb-20">
+      <div ref="leftScrollRef" class="w-3/5 h-full bg-surface backdrop-blur-sm border-r border-border overflow-auto custom-scrollbar">
         <div class="p-4">
-          <!-- SECCIÓN: Productos destacados (desde localStorage) - sin título, imágenes más grandes, bordes redondeados, con precio CUP a la izquierda y código en etiqueta sobre imagen -->
-          <div v-if="productosDestacados.length > 0" class="mb-4 grid grid-cols-5 gap-3">
-            <div 
-              v-for="prod in productosDestacados" 
-              :key="prod.id_producto"
-              class="bg-surface/50 rounded-xl p-2 cursor-pointer hover:bg-surface/80 transition flex flex-col items-start"
-              @click="openModal(prod)"
-            >
-              <div class="relative w-full">
-                <img 
-                  :src="getImagenUrl(prod.foto)" 
-                  :alt="prod.nombre" 
-                  class="w-full h-36 object-contain rounded-xl bg-border/20"
-                  @error="handleImageError" 
-                  loading="lazy"
-                />
-                <!-- Etiqueta de código USD en la esquina inferior derecha de la imagen -->
-                <div v-if="prod.precio_usd" class="absolute bottom-2 right-2 bg-black/70 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
-                  Código {{ formatearPrecioUSD(prod.precio_usd) }}
+          <!-- SECCIÓN: Productos destacados (desde localStorage) -->
+          <div
+            v-if="productosDestacados.length > 0"
+            ref="featuredScrollRef"
+            class="featured-products-viewport"
+          >
+            <div class="featured-products-track">
+              <div 
+                v-for="prod in productosDestacados" 
+                :key="prod.id_producto"
+                class="featured-product-card bg-surface/50 rounded-xl p-2 cursor-pointer hover:bg-surface/80 transition flex flex-col items-start"
+                @click="openModal(prod)"
+              >
+                <div class="relative w-full h-36 flex-shrink-0 bg-border/20 rounded-xl overflow-hidden">
+                  <img 
+                    :src="getImagenUrl(prod.foto)" 
+                    :alt="prod.nombre" 
+                    class="w-full h-full object-contain"
+                    @error="handleImageError" 
+                    loading="lazy"
+                  />
+                  <div v-if="prod.precio_usd" class="absolute bottom-2 right-2 bg-black/70 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
+                    Código {{ formatearPrecioUSD(prod.precio_usd) }}
+                  </div>
                 </div>
-              </div>
-              <div class="mt-1 text-sm font-medium text-textBase text-left line-clamp-1 w-full">{{ prod.nombre }}</div>
-              <!-- Precio CUP alineado a la izquierda -->
-              <div class="text-accent font-bold text-sm w-full text-left">
-                ${{ formatearPrecioCUP(prod.precio) }}
+                <div class="mt-1 text-sm font-medium text-textBase text-left line-clamp-1 w-full">{{ prod.nombre }}</div>
+                <div class="text-accent font-bold text-sm w-full text-left">
+                  ${{ formatearPrecioCUP(prod.precio) }}
+                </div>
               </div>
             </div>
           </div>
@@ -153,7 +157,6 @@
     <!-- Modal de detalle del producto -->
     <div v-if="showModal" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" @click.self="closeModal">
       <div class="bg-surface rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-border relative animate-fadeIn">
-        <!-- Botón cerrar -->
         <button 
           @click="closeModal"
           class="absolute top-3 right-3 text-textSoft hover:text-accent transition-colors text-2xl leading-none p-1 z-10"
@@ -164,7 +167,6 @@
 
         <div class="p-6">
           <div class="flex flex-col md:flex-row gap-6">
-            <!-- Imagen principal -->
             <div class="md:w-1/2 flex-shrink-0">
               <img 
                 :src="getImagenUrl(selectedProductoModal?.foto)" 
@@ -174,7 +176,6 @@
                 @click="openImagePreview(getImagenUrl(selectedProductoModal?.foto), selectedProductoModal)"
               />
             </div>
-            <!-- Detalles -->
             <div class="md:w-1/2 space-y-4">
               <h2 class="text-2xl font-bold text-accent">{{ selectedProductoModal?.nombre }}</h2>
               <p class="text-sm text-primary">Código: {{ selectedProductoModal?.codigo }}</p>
@@ -199,7 +200,6 @@
               <div v-if="selectedProductoModal?.nota" class="mt-2 text-sm text-textSoft border-t border-border pt-2">
                 <span class="font-semibold">Nota:</span> {{ selectedProductoModal.nota }}
               </div>
-              <!-- Galería de imágenes -->
               <div v-if="selectedProductoModal?.galerias && selectedProductoModal.galerias.length > 0" class="mt-4">
                 <p class="text-xs text-textSoft mb-1">Galería de imágenes:</p>
                 <div class="flex gap-2 overflow-x-auto pb-2">
@@ -220,7 +220,7 @@
       </div>
     </div>
 
-    <!-- Lightbox para vista grande de imagen (con badge de garantía) -->
+    <!-- Lightbox -->
     <div v-if="previewImage" class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/90 backdrop-blur-sm" @click.self="closeImagePreview">
       <button 
         @click="closeImagePreview"
@@ -235,7 +235,6 @@
           alt="Vista ampliada"
           class="max-w-[95vw] max-h-[95vh] object-contain rounded-lg shadow-2xl"
         />
-        <!-- Badge de garantía en la parte inferior derecha de la imagen -->
         <div v-if="previewProducto?.garantia_dias > 0" 
              class="absolute bottom-4 right-4 bg-yellow-500 text-black text-xs font-bold px-3 py-1.5 rounded-full shadow-lg">
           Garantía: {{ previewProducto.garantia_dias }} días
@@ -256,6 +255,7 @@ const isLoading = ref(false);
 const errorBanner = ref(null);
 const leftScrollRef = ref(null);
 const rightScrollRef = ref(null);
+const featuredScrollRef = ref(null);
 
 // Estado del modal
 const showModal = ref(false);
@@ -266,6 +266,8 @@ let autoCloseTimeout = null;
 const previewImage = ref(null);
 const previewProducto = ref(null);
 let previewCloseTimeout = null;
+let featuredScrollFrame = null;
+let featuredScrollDirection = 1;
 
 const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="%239ca3af"%3E%3Cpath stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /%3E%3C/svg%3E';
 
@@ -276,7 +278,6 @@ const productosFiltrados = computed(() => {
   });
 });
 
-// Productos destacados desde localStorage
 const productosDestacados = computed(() => {
   try {
     const raw = localStorage.getItem('productos_destacados');
@@ -291,7 +292,6 @@ const productosDestacados = computed(() => {
   }
 });
 
-// Left columns
 const leftCols = computed(() => {
   const arr = productosFiltrados.value || [];
   const n = arr.length;
@@ -300,7 +300,6 @@ const leftCols = computed(() => {
   return [arr.slice(0, half), arr.slice(half)];
 });
 
-// Right side: solo productos con foto
 const rightProducts = computed(() => {
   return productosFiltrados.value.filter(p => p && p.foto);
 });
@@ -312,7 +311,6 @@ const getImagenUrl = (fotoPath) => {
   return `${baseUrl}${fotoPath}`;
 };
 
-// Funciones de formateo con Intl.NumberFormat para mayor consistencia
 const formatearNumero = (value, decimales = 2, locale = 'es-ES') => {
   if (value === undefined || value === null) return '0';
   const num = Number(value);
@@ -332,7 +330,6 @@ const handleImageError = (event) => {
   event.target.onerror = null;
 };
 
-// Modal
 const openModal = (producto) => {
   if (!producto) return;
   selectedProductoModal.value = producto;
@@ -355,7 +352,6 @@ const closeModal = () => {
   }, 300);
 };
 
-// Lightbox
 const openImagePreview = (url, producto) => {
   if (!url || url === PLACEHOLDER_IMG) return;
   previewImage.value = url;
@@ -375,7 +371,7 @@ const closeImagePreview = () => {
   }
 };
 
-// Auto-scroll (carrusel infinito: siempre hacia abajo, reinicia al llegar al final)
+// Auto-scroll
 let scrollIntervals = {};
 
 const startAutoScroll = (containerRefOrElement, side) => {
@@ -390,7 +386,6 @@ const startAutoScroll = (containerRefOrElement, side) => {
 
     let newScrollTop = container.scrollTop + step;
     if (newScrollTop >= maxScroll) {
-      // Reinicio instantáneo al inicio (carrusel infinito)
       container.scrollTop = 0;
     } else {
       container.scrollTop = newScrollTop;
@@ -438,7 +433,46 @@ const initAutoScroll = () => {
   });
 };
 
-// Fetch productos
+const stopFeaturedAutoScroll = () => {
+  if (featuredScrollFrame) {
+    cancelAnimationFrame(featuredScrollFrame);
+    featuredScrollFrame = null;
+  }
+};
+
+const initFeaturedAutoScroll = () => {
+  stopFeaturedAutoScroll();
+  if (productosDestacados.value.length <= 5) return;
+
+  nextTick(() => {
+    const container = featuredScrollRef.value;
+    if (!container) return;
+
+    featuredScrollDirection = 1;
+    const scroll = () => {
+      const maxScroll = container.scrollWidth - container.clientWidth;
+      if (maxScroll <= 0) {
+        featuredScrollFrame = requestAnimationFrame(scroll);
+        return;
+      }
+
+      const nextScrollLeft = container.scrollLeft + featuredScrollDirection;
+      if (nextScrollLeft >= maxScroll) {
+        container.scrollLeft = maxScroll;
+        featuredScrollDirection = -1;
+      } else if (nextScrollLeft <= 0) {
+        container.scrollLeft = 0;
+        featuredScrollDirection = 1;
+      } else {
+        container.scrollLeft = nextScrollLeft;
+      }
+      featuredScrollFrame = requestAnimationFrame(scroll);
+    };
+
+    featuredScrollFrame = requestAnimationFrame(scroll);
+  });
+};
+
 const fetchProductos = async () => {
   isLoading.value = true;
   errorBanner.value = null;
@@ -493,6 +527,7 @@ const fetchProductos = async () => {
   } finally {
     isLoading.value = false;
     initAutoScroll();
+    initFeaturedAutoScroll();
   }
 };
 
@@ -502,6 +537,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopAutoScroll();
+  stopFeaturedAutoScroll();
   if (autoCloseTimeout) clearTimeout(autoCloseTimeout);
   if (previewCloseTimeout) clearTimeout(previewCloseTimeout);
 });
@@ -536,7 +572,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-/* Forzamos scroll-behavior: auto para los contenedores con auto-scroll */
 .auto-scroll-container {
   scroll-behavior: auto !important;
 }
@@ -562,7 +597,6 @@ onBeforeUnmount(() => {
   background: #F4C542;
 }
 
-/* Responsive */
 @media (max-width: 768px) {
   .flex {
     flex-direction: column;
@@ -576,10 +610,11 @@ onBeforeUnmount(() => {
     overflow-x: auto;
     white-space: nowrap;
   }
-  /* Ajuste para los destacados en móvil: una columna con menos columnas */
-  .grid-cols-5 {
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  .featured-product-card {
+    flex: 0 0 140px !important;
+    min-width: 140px;
   }
+  /* La altura fija en móvil ya no es necesaria */
 }
 
 /* Scoped color overrides */
@@ -618,6 +653,64 @@ onBeforeUnmount(() => {
 
 /* Layout for side-by-side tables */
 .tables-wrapper { align-items: flex-start; width: 100%; }
+
+/* ============================================ */
+/* ESTILOS PARA PRODUCTOS DESTACADOS (CORREGIDOS) */
+/* ============================================ */
+.featured-products-viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  width: 100%;
+  scroll-behavior: auto !important;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 0;
+  height: auto;
+  /* Ocultar barra de scroll en navegadores modernos */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.featured-products-viewport::-webkit-scrollbar {
+  display: none; /* ocultar barra en Chrome/Safari */
+}
+
+.featured-products-track {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.75rem;
+  width: max-content;
+  align-items: stretch;
+  /* height eliminado para que se ajuste al contenido */
+}
+
+.featured-product-card {
+  flex: 0 0 160px;
+  min-width: 160px;
+  max-width: 160px;
+  /* height eliminado para que se ajuste al contenido */
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 640px) {
+  .featured-product-card {
+    flex: 0 0 140px;
+    min-width: 140px;
+    max-width: 140px;
+  }
+}
+
+.featured-product-card .relative {
+  height: 120px;
+  flex-shrink: 0;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background-color: rgba(58,43,8,0.2);
+}
+.featured-product-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .tables-wrapper .left-table { flex: 1 1 0; min-width: 0; }
 .tables-wrapper { display: flex; gap: 1rem; }
 .tables-wrapper table { border-collapse: collapse; background: transparent; width: 100%; }
@@ -639,7 +732,6 @@ onBeforeUnmount(() => {
 .tables-wrapper .cell .font-medium { font-size: 0.95rem; }
 .tables-wrapper thead th { padding: 0.28rem 0.4rem; font-size: 0.9rem; }
 
-/* Ocultar scrollbar por defecto en tablas */
 .tables-wrapper tbody.chunk-body,
 .pactum-local .custom-scrollbar,
 .pactum-local__footer ~ .pactum-local .custom-scrollbar {
