@@ -586,7 +586,6 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  *         schema:
  *           type: integer
  *           minimum: 1
- *           maximum: 100
  *         required: true
  *         description: Límite de registros por página
  *     requestBody:

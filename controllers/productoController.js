@@ -799,12 +799,6 @@ const filterProductos = async (req, res) => {
       });
     }
 
-    if (limit < 1 || limit > 100) {
-      return res.status(400).json({
-        errors: ["El límite debe estar entre 1 y 100"]
-      });
-    }
-
     const result = await productoService.filterProductos(filters, page, limit);
     
     res.status(200).json({
