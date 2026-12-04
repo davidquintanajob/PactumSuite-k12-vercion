@@ -12,7 +12,7 @@
 					<!-- Encabezado del comprobante -->
 					<div class="receipt-header text-center mb-3">
 						<!-- Nombre del local - Más grande -->
-						<div class="text-xl font-bold mb-1">ALMACEN 5TA KILO 12</div>
+						<div class="text-xl font-bold mb-1">CENITORR S.R.L</div>
 						<!-- Comprobante de Venta - Reducido -->
 						<div class="text-base font-semibold text-gray-700">Comprobante de Venta</div>
 						<!-- Fecha -->

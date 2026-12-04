@@ -23,44 +23,59 @@
       <!-- COLUMNA IZQUIERDA: Dos columnas (listas) que contienen todos los elementos -->
       <div ref="leftScrollRef" class="w-3/5 h-full bg-surface backdrop-blur-sm border-r border-border overflow-auto custom-scrollbar">
         <div class="p-4">
-          <!-- SECCIÓN: Productos destacados (desde localStorage) -->
-          <div
-            v-if="productosDestacados.length > 0"
-            ref="featuredScrollRef"
-            class="featured-products-viewport"
-          >
-            <div class="featured-products-track">
-              <div 
-                v-for="prod in productosDestacados" 
-                :key="prod.id_producto"
-                class="featured-product-card bg-surface/50 rounded-xl p-2 cursor-pointer hover:bg-surface/80 transition flex flex-col items-start"
-                @click="openModal(prod)"
+          <section class="mb-4">
+            <div class="featured-products-grid">
+              <div
+                v-for="slot in leftFeaturedSlots"
+                :key="slot.index"
+                class="featured-product-card featured-product-card-left bg-surface/50 rounded-xl overflow-hidden hover:bg-surface/80 transition"
               >
-                <div class="relative w-full h-36 flex-shrink-0 bg-border/20 rounded-xl overflow-hidden">
-                  <img 
-                    :src="getImagenUrl(prod.foto)" 
-                    :alt="prod.nombre" 
-                    class="w-full h-full object-contain"
-                    @error="handleImageError" 
-                    loading="lazy"
-                  />
-                  <div v-if="prod.precio_usd" class="absolute bottom-2 right-2 bg-black/70 text-primary text-[10px] font-bold px-2 py-0.5 rounded-full">
-                    Código {{ formatearPrecioUSD(prod.precio_usd) }}
+                <button
+                  type="button"
+                  class="featured-card-select"
+                  :aria-label="slot.producto ? `Cambiar destacado ${slot.producto.nombre}` : 'Seleccionar producto destacado'"
+                  @click="openFeaturedPicker(slot.index)"
+                >
+                  <div v-if="slot.producto" class="featured-product-content">
+                    <img
+                      :src="getImagenUrl(slot.producto.foto)"
+                      :alt="slot.producto.nombre"
+                      class="featured-product-image"
+                      @error="handleImageError"
+                      loading="lazy"
+                    />
+                    <span class="featured-product-details">
+                      <span class="featured-product-name">{{ slot.producto.nombre }}</span>
+                      <span v-if="slot.producto.precio_usd" class="featured-product-code">
+                        Código {{ formatearPrecioUSD(slot.producto.precio_usd) }}
+                      </span>
+                      <span class="featured-product-price">
+                        ${{ formatearPrecioCUP(slot.producto.precio) }}
+                      </span>
+                    </span>
                   </div>
-                </div>
-                <div class="mt-1 text-sm font-medium text-textBase text-left line-clamp-1 w-full">{{ prod.nombre }}</div>
-                <div class="text-accent font-bold text-sm w-full text-left">
-                  ${{ formatearPrecioCUP(prod.precio) }}
-                </div>
+                  <span v-else class="featured-product-name">+ Seleccionar</span>
+                </button>
+                <button
+                  v-if="slot.producto"
+                  type="button"
+                  class="featured-remove-button"
+                  :aria-label="`Quitar ${slot.producto.nombre} de destacados`"
+                  title="Quitar de destacados"
+                  :disabled="savingFeatured"
+                  @click="removeFeaturedAt(slot.index)"
+                >
+                  &times;
+                </button>
               </div>
             </div>
-          </div>
+          </section>
 
           <div v-if="isLoading" class="space-y-2">
             <div v-for="i in 10" :key="i" class="h-12 bg-border/50 rounded animate-pulse"></div>
           </div>
-          <div v-else-if="productosFiltrados.length === 0" class="text-center py-20 text-textSoft">
-            No hay productos disponibles
+          <div v-else-if="productosSinDestacar.length === 0" class="text-center py-10 text-textSoft">
+            {{ productosFiltrados.length > 0 ? 'Todos los productos están destacados' : 'No hay productos disponibles' }}
           </div>
           <div v-else class="tables-wrapper flex gap-4">
             <table v-for="(col, idx) in leftCols" :key="idx" class="text-sm left-table">
@@ -90,65 +105,110 @@
         </div>
       </div>
 
-      <!-- COLUMNA DERECHA: Grid con imágenes (estilo compacto) -->
-      <div ref="rightScrollRef" class="w-2/5 h-full overflow-y-auto p-4 custom-scrollbar pb-20 auto-scroll-container">
-        <div v-if="isLoading" class="grid grid-cols-2 md:grid-cols-2 gap-4">
-          <div v-for="i in 6" :key="i" class="bg-surface rounded-xl shadow-lg overflow-hidden animate-pulse">
-            <div class="aspect-square bg-border/30"></div>
-            <div class="p-2 space-y-1">
-              <div class="h-4 bg-border/50 rounded w-3/4"></div>
-              <div class="h-3 bg-border/50 rounded w-1/2"></div>
-              <div class="h-5 bg-border/50 rounded w-full"></div>
-            </div>
+      <!-- COLUMNA DERECHA: 10 espacios fijos para productos destacados -->
+      <div class="w-2/5 h-full overflow-hidden bg-surface p-3">
+        <div v-if="isLoading" class="featured-products-grid featured-products-grid-right">
+          <div v-for="i in 10" :key="i" class="rounded-xl bg-surface animate-pulse">
+            <div class="h-16 bg-border/30"></div>
+            <div class="m-2 h-3 bg-border/50 rounded"></div>
           </div>
         </div>
-        <div v-else-if="productosFiltrados.length === 0" class="text-center py-20 text-textSoft">
-          No hay productos disponibles
-        </div>
-        <div v-else class="grid grid-cols-2 md:grid-cols-2 gap-3">
-          <div 
-            v-for="producto in rightProducts" 
-            :key="producto.id_producto"
-            class="bg-surface rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col border border-border cursor-pointer"
-            @click="openModal(producto)"
+        <div v-else class="featured-products-grid featured-products-grid-right">
+          <div
+            v-for="slot in rightFeaturedSlots"
+            :key="slot.index"
+            class="featured-product-card featured-product-card-right rounded-xl shadow-lg hover:shadow-xl transition-all overflow-hidden"
           >
-            <div class="relative aspect-square bg-border/30">
-              <img 
-                :src="getImagenUrl(producto.foto)" 
-                :alt="producto.nombre"
-                class="w-full h-full object-contain p-2"
-                loading="lazy"
-                decoding="async"
-                @error="handleImageError"
-              />
-              <div v-if="producto.cantidadExistencia <= 0" class="absolute top-2 left-2 bg-danger text-neutral text-xs font-bold px-2 py-0.5 rounded-full shadow z-10">
-                Agotado
-              </div>
-              <div v-if="producto.garantia_dias > 0" class="absolute top-2 right-2 bg-yellow-500 text-black text-xs font-bold px-3 py-1 rounded-full shadow z-10">
-                Garantía: {{ producto.garantia_dias }} días
-              </div>
-            </div>
-            <div class="p-2 flex flex-col flex-1">
-              <h3 class="text-sm md:text-base font-bold text-accent line-clamp-2 break-words">
-                {{ producto.nombre }}
-              </h3>
-              <p class="text-[10px] text-primary mb-0.5">{{ producto.unidadMedida }}</p>
-              <div class="mt-auto pt-1">
-                <div class="flex items-baseline gap-1 flex-wrap">
-                  <span class="text-lg md:text-xl font-extrabold text-accent">
-                    ${{ formatearPrecio(producto.precio) }}
+            <button
+              type="button"
+              class="featured-card-select"
+              :aria-label="slot.producto ? `Cambiar destacado ${slot.producto.nombre}` : 'Seleccionar producto destacado'"
+              @click="openFeaturedPicker(slot.index)"
+            >
+              <div v-if="slot.producto" class="featured-product-content">
+                <img
+                  :src="getImagenUrl(slot.producto.foto)"
+                  :alt="slot.producto.nombre"
+                  class="featured-product-image"
+                  loading="lazy"
+                  decoding="async"
+                  @error="handleImageError"
+                />
+                <span class="featured-product-details">
+                  <span class="featured-product-name">{{ slot.producto.nombre }}</span>
+                  <span v-if="slot.producto.precio_usd" class="featured-product-code">
+                    Código {{ formatearPrecioUSD(slot.producto.precio_usd) }}
                   </span>
-                </div>
-                <div v-if="producto.precio_usd" class="text-[10px] text-primary">
-                  Código {{ formatearPrecioUSD(producto.precio_usd) }}
-                </div>
-                <div class="flex justify-between items-center mt-0.5">
-                  <div v-if="producto.garantia_dias > 0" class="text-[10px] bg-primary/20 text-primary px-1.5 py-0.5 rounded-full">
-                    {{ producto.garantia_dias }} días garantía
-                  </div>
-                </div>
+                  <span class="featured-product-price">
+                    ${{ formatearPrecioCUP(slot.producto.precio) }}
+                  </span>
+                </span>
               </div>
-            </div>
+              <span v-else class="featured-product-name">+ Seleccionar</span>
+            </button>
+            <button
+              v-if="slot.producto"
+              type="button"
+              class="featured-remove-button"
+              :aria-label="`Quitar ${slot.producto.nombre} de destacados`"
+              title="Quitar de destacados"
+              :disabled="savingFeatured"
+              @click.stop="removeFeaturedAt(slot.index)"
+            >
+              &times;
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Selector de producto destacado -->
+    <div
+      v-if="showFeaturedPicker"
+      class="fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      @click.self="closeFeaturedPicker"
+    >
+      <div class="bg-surface rounded-xl max-w-lg w-full max-h-[85vh] overflow-hidden shadow-2xl border border-border">
+        <div class="flex items-center justify-between p-4 border-b border-border">
+          <h2 class="text-lg font-bold text-accent">Seleccionar producto destacado</h2>
+          <button type="button" class="text-textSoft hover:text-accent text-2xl" aria-label="Cerrar" @click="closeFeaturedPicker">
+            &times;
+          </button>
+        </div>
+        <div class="p-4">
+          <input
+            v-model="featuredSearch"
+            type="search"
+            placeholder="Buscar producto..."
+            class="w-full rounded-lg border border-border bg-neutral px-3 py-2 text-textBase"
+          />
+          <button
+            v-if="featuredPickerIndex !== null && featuredIds[featuredPickerIndex]"
+            type="button"
+            class="mt-3 text-sm text-danger hover:underline"
+            :disabled="savingFeatured"
+            @click="removeFeaturedProduct"
+          >
+            Quitar de destacados
+          </button>
+          <div class="mt-3 max-h-[55vh] overflow-y-auto custom-scrollbar">
+            <button
+              v-for="producto in productosDisponiblesParaDestacar"
+              :key="producto.id_producto"
+              type="button"
+              class="flex w-full items-center gap-3 border-b border-border/50 p-2 text-left hover:bg-primary/5 disabled:opacity-50"
+              :disabled="savingFeatured"
+              @click="selectFeaturedProduct(producto)"
+            >
+              <img :src="getImagenUrl(producto.foto)" :alt="producto.nombre" class="h-12 w-12 rounded object-contain bg-border/20" @error="handleImageError" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm font-medium text-textBase">{{ producto.nombre }}</span>
+                <span class="text-xs text-accent">${{ formatearPrecioCUP(producto.precio) }}</span>
+              </span>
+            </button>
+            <p v-if="productosDisponiblesParaDestacar.length === 0" class="py-6 text-center text-sm text-textSoft">
+              No hay productos disponibles para agregar.
+            </p>
           </div>
         </div>
       </div>
@@ -188,10 +248,10 @@
               </div>
               <div class="flex flex-wrap gap-2 mt-2">
                 <span class="px-3 py-1 rounded-full text-xs font-bold" :class="selectedProductoModal?.cantidadExistencia > 0 ? 'bg-green-500/20 text-green-400' : 'bg-danger/20 text-danger'">
-                  {{ selectedProductoModal?.cantidadExistencia > 0 ? `Disponible (${selectedProductoModal.cantidadExistencia})` : 'Agotado' }}
+                  {{ selectedProductoModal?.cantidadExistencia > 0 ? `Disponible (${formatearNumero(selectedProductoModal.cantidadExistencia, 0)})` : 'Agotado' }}
                 </span>
                 <span v-if="selectedProductoModal?.garantia_dias > 0" class="px-3 py-1 rounded-full text-xs font-bold bg-yellow-500/20 text-yellow-400">
-                  Garantía: {{ selectedProductoModal.garantia_dias }} días
+                  Garantía: {{ formatearNumero(selectedProductoModal.garantia_dias, 0) }} días
                 </span>
                 <span v-if="selectedProductoModal?.tipoProducto" class="px-3 py-1 rounded-full text-xs font-bold bg-primary/20 text-primary">
                   {{ selectedProductoModal.tipoProducto }}
@@ -237,7 +297,7 @@
         />
         <div v-if="previewProducto?.garantia_dias > 0" 
              class="absolute bottom-4 right-4 bg-yellow-500 text-black text-xs font-bold px-3 py-1.5 rounded-full shadow-lg">
-          Garantía: {{ previewProducto.garantia_dias }} días
+          Garantía: {{ formatearNumero(previewProducto.garantia_dias, 0) }} días
         </div>
       </div>
     </div>
@@ -254,8 +314,12 @@ const productos = ref([]);
 const isLoading = ref(false);
 const errorBanner = ref(null);
 const leftScrollRef = ref(null);
-const rightScrollRef = ref(null);
-const featuredScrollRef = ref(null);
+const featuredIds = ref([]);
+const showFeaturedPicker = ref(false);
+const featuredPickerIndex = ref(null);
+const featuredSearch = ref('');
+const savingFeatured = ref(false);
+const MAX_FEATURED_PRODUCTS = 14;
 
 // Estado del modal
 const showModal = ref(false);
@@ -266,8 +330,6 @@ let autoCloseTimeout = null;
 const previewImage = ref(null);
 const previewProducto = ref(null);
 let previewCloseTimeout = null;
-let featuredScrollFrame = null;
-let featuredScrollDirection = 1;
 
 const PLACEHOLDER_IMG = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="%239ca3af"%3E%3Cpath stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" /%3E%3C/svg%3E';
 
@@ -278,30 +340,48 @@ const productosFiltrados = computed(() => {
   });
 });
 
+const normalizeFeaturedIds = (entries) => {
+  if (!Array.isArray(entries)) return [];
+  return [...new Set(entries
+    .map(entry => Number(entry && typeof entry === 'object' ? entry.id_producto : entry))
+    .filter(id => Number.isInteger(id) && id > 0))]
+    .slice(0, MAX_FEATURED_PRODUCTS);
+};
+
 const productosDestacados = computed(() => {
-  try {
-    const raw = localStorage.getItem('productos_destacados');
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const ids = parsed.map(p => Number(p.id_producto || p)).filter(id => id > 0);
-    return productosFiltrados.value.filter(p => ids.includes(Number(p.id_producto)));
-  } catch (e) {
-    console.warn('Error al leer productos destacados:', e);
-    return [];
-  }
+  return featuredIds.value
+    .map(id => productosFiltrados.value.find(producto => Number(producto.id_producto) === id))
+    .filter(Boolean);
+});
+
+const featuredSlots = computed(() => Array.from({ length: MAX_FEATURED_PRODUCTS }, (_, index) => ({
+  index,
+  producto: productosDestacados.value[index] || null,
+})));
+
+const leftFeaturedSlots = computed(() => featuredSlots.value.slice(0, 4));
+const rightFeaturedSlots = computed(() => featuredSlots.value.slice(4));
+
+const productosSinDestacar = computed(() => productosFiltrados.value.filter(
+  producto => !featuredIds.value.includes(Number(producto.id_producto))
+));
+
+const productosDisponiblesParaDestacar = computed(() => {
+  const search = featuredSearch.value.trim().toLocaleLowerCase('es');
+  const currentId = featuredPickerIndex.value === null ? null : featuredIds.value[featuredPickerIndex.value];
+  return productosFiltrados.value.filter(producto => {
+    const id = Number(producto.id_producto);
+    const alreadyFeatured = featuredIds.value.includes(id) && id !== currentId;
+    return !alreadyFeatured && String(producto.nombre || '').toLocaleLowerCase('es').includes(search);
+  });
 });
 
 const leftCols = computed(() => {
-  const arr = productosFiltrados.value || [];
+  const arr = productosSinDestacar.value || [];
   const n = arr.length;
   if (n === 0) return [[], []];
   const half = Math.ceil(n / 2);
   return [arr.slice(0, half), arr.slice(half)];
-});
-
-const rightProducts = computed(() => {
-  return productosFiltrados.value.filter(p => p && p.foto);
 });
 
 const getImagenUrl = (fotoPath) => {
@@ -311,14 +391,29 @@ const getImagenUrl = (fotoPath) => {
   return `${baseUrl}${fotoPath}`;
 };
 
+// Agrupa siempre cada tres cifras, incluso cuando el locale omite el separador en cuatro dígitos.
 const formatearNumero = (value, decimales = 2, locale = 'es-ES') => {
   if (value === undefined || value === null) return '0';
   const num = Number(value);
   if (isNaN(num)) return '0';
-  return new Intl.NumberFormat(locale, {
+  const parts = new Intl.NumberFormat(locale, {
     minimumFractionDigits: decimales,
     maximumFractionDigits: decimales,
-  }).format(num);
+  }).formatToParts(num);
+  const integer = parts
+    .filter(part => part.type === 'integer')
+    .map(part => part.value)
+    .join('');
+  const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+  let integerWritten = false;
+  return parts.map(part => {
+    if (part.type === 'integer') {
+      if (integerWritten) return '';
+      integerWritten = true;
+      return groupedInteger;
+    }
+    return part.type === 'group' ? '' : part.value;
+  }).join('');
 };
 
 const formatearPrecio = (value) => formatearNumero(value, 2);
@@ -371,7 +466,7 @@ const closeImagePreview = () => {
   }
 };
 
-// Auto-scroll
+// Auto-scroll de las listas largas del catálogo
 let scrollIntervals = {};
 
 const startAutoScroll = (containerRefOrElement, side) => {
@@ -422,55 +517,120 @@ const initAutoScroll = () => {
           }
         });
       }
-      if (rightScrollRef.value && rightProducts.value.length > 0) {
-        try {
-          startAutoScroll(rightScrollRef.value, 'right');
-        } catch (e) {
-          console.error('Error iniciando auto-scroll derecha:', e);
-        }
-      }
     }, 400);
   });
 };
 
-const stopFeaturedAutoScroll = () => {
-  if (featuredScrollFrame) {
-    cancelAnimationFrame(featuredScrollFrame);
-    featuredScrollFrame = null;
+const loadFeaturedProducts = async () => {
+  let storedIds = [];
+  try {
+    const stored = localStorage.getItem('productos_destacados');
+    storedIds = stored ? normalizeFeaturedIds(JSON.parse(stored)) : [];
+  } catch (error) {
+    console.warn('No se pudieron leer los productos destacados locales:', error);
+  }
+
+  const token = localStorage.getItem('token');
+  try {
+    const response = await fetch(`${config.public.backendHost}/config/json`, {
+      headers: {
+        ...(token ? { Authorization: token } : {}),
+        Accept: 'application/json',
+      },
+    });
+    if (!response.ok) {
+      console.warn('No se pudieron cargar los productos destacados desde config.json.');
+      featuredIds.value = storedIds.filter(id => productosFiltrados.value.some(producto => Number(producto.id_producto) === id));
+      return;
+    }
+
+    const data = await response.json();
+    featuredIds.value = normalizeFeaturedIds(data?.productos || [])
+      .filter(id => productosFiltrados.value.some(producto => Number(producto.id_producto) === id));
+    localStorage.setItem('productos_destacados', JSON.stringify(
+      featuredIds.value.map(id => {
+        const producto = productosFiltrados.value.find(item => Number(item.id_producto) === id);
+        return { id_producto: id, nombre: producto?.nombre || '' };
+      })
+    ));
+  } catch (error) {
+    console.error('Error al cargar productos destacados:', error);
+    featuredIds.value = storedIds.filter(id => productosFiltrados.value.some(producto => Number(producto.id_producto) === id));
   }
 };
 
-const initFeaturedAutoScroll = () => {
-  stopFeaturedAutoScroll();
-  if (productosDestacados.value.length <= 5) return;
+const openFeaturedPicker = (index) => {
+  featuredPickerIndex.value = index;
+  featuredSearch.value = '';
+  showFeaturedPicker.value = true;
+};
 
-  nextTick(() => {
-    const container = featuredScrollRef.value;
-    if (!container) return;
+const closeFeaturedPicker = () => {
+  showFeaturedPicker.value = false;
+  featuredPickerIndex.value = null;
+  featuredSearch.value = '';
+};
 
-    featuredScrollDirection = 1;
-    const scroll = () => {
-      const maxScroll = container.scrollWidth - container.clientWidth;
-      if (maxScroll <= 0) {
-        featuredScrollFrame = requestAnimationFrame(scroll);
-        return;
-      }
+const persistFeaturedProducts = async (nextIds) => {
+  savingFeatured.value = true;
+  try {
+    const token = localStorage.getItem('token');
+    const productosParaGuardar = nextIds.map(id => {
+      const producto = productosFiltrados.value.find(item => Number(item.id_producto) === id);
+      return producto ? { id_producto: id, nombre: producto.nombre } : null;
+    }).filter(Boolean);
 
-      const nextScrollLeft = container.scrollLeft + featuredScrollDirection;
-      if (nextScrollLeft >= maxScroll) {
-        container.scrollLeft = maxScroll;
-        featuredScrollDirection = -1;
-      } else if (nextScrollLeft <= 0) {
-        container.scrollLeft = 0;
-        featuredScrollDirection = 1;
-      } else {
-        container.scrollLeft = nextScrollLeft;
-      }
-      featuredScrollFrame = requestAnimationFrame(scroll);
+    const response = await fetch(`${config.public.backendHost}/config/json`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: token } : {}),
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ productos: productosParaGuardar }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    try {
+      localStorage.setItem('productos_destacados', JSON.stringify(productosParaGuardar));
+    } catch (storageError) {
+      console.warn('No se pudieron guardar localmente los productos destacados:', storageError);
+    }
+    featuredIds.value = nextIds;
+    errorBanner.value = null;
+    return true;
+  } catch (error) {
+    console.error('Error al guardar productos destacados:', error);
+    errorBanner.value = {
+      title: 'No se guardaron los destacados',
+      description: 'No se pudo actualizar la lista. Intenta nuevamente.',
+      type: 'error',
     };
+    return false;
+  } finally {
+    savingFeatured.value = false;
+  }
+};
 
-    featuredScrollFrame = requestAnimationFrame(scroll);
-  });
+const selectFeaturedProduct = async (producto) => {
+  if (featuredPickerIndex.value === null) return;
+  const nextIds = [...featuredIds.value];
+  const targetIndex = Math.min(featuredPickerIndex.value, nextIds.length);
+  if (targetIndex === nextIds.length) nextIds.push(Number(producto.id_producto));
+  else nextIds[targetIndex] = Number(producto.id_producto);
+  if (await persistFeaturedProducts(nextIds)) closeFeaturedPicker();
+};
+
+const removeFeaturedAt = async (index) => {
+  if (savingFeatured.value || index < 0 || index >= featuredIds.value.length) return false;
+  const nextIds = [...featuredIds.value];
+  nextIds.splice(index, 1);
+  return persistFeaturedProducts(nextIds);
+};
+
+const removeFeaturedProduct = async () => {
+  if (featuredPickerIndex.value === null) return;
+  if (await removeFeaturedAt(featuredPickerIndex.value)) closeFeaturedPicker();
 };
 
 const fetchProductos = async () => {
@@ -516,6 +676,7 @@ const fetchProductos = async () => {
     const data = await response.json();
     const productosRaw = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
     productos.value = productosRaw.filter(p => Number(p.cantidadExistencia || 0) > 0);
+    await loadFeaturedProducts();
   } catch (error) {
     console.error('Error al cargar productos:', error);
     errorBanner.value = {
@@ -527,7 +688,6 @@ const fetchProductos = async () => {
   } finally {
     isLoading.value = false;
     initAutoScroll();
-    initFeaturedAutoScroll();
   }
 };
 
@@ -537,7 +697,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   stopAutoScroll();
-  stopFeaturedAutoScroll();
   if (autoCloseTimeout) clearTimeout(autoCloseTimeout);
   if (previewCloseTimeout) clearTimeout(previewCloseTimeout);
 });
@@ -610,11 +769,6 @@ onBeforeUnmount(() => {
     overflow-x: auto;
     white-space: nowrap;
   }
-  .featured-product-card {
-    flex: 0 0 140px !important;
-    min-width: 140px;
-  }
-  /* La altura fija en móvil ya no es necesaria */
 }
 
 /* Scoped color overrides */
@@ -654,61 +808,200 @@ onBeforeUnmount(() => {
 /* Layout for side-by-side tables */
 .tables-wrapper { align-items: flex-start; width: 100%; }
 
-/* ============================================ */
-/* ESTILOS PARA PRODUCTOS DESTACADOS (CORREGIDOS) */
-/* ============================================ */
-.featured-products-viewport {
-  overflow-x: auto;
-  overflow-y: hidden;
+/* Featured product slots remain static and fit without horizontal scrolling. */
+.featured-products-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
   width: 100%;
-  scroll-behavior: auto !important;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 0;
-  height: auto;
-  /* Ocultar barra de scroll en navegadores modernos */
-  scrollbar-width: none;
-  -ms-overflow-style: none;
 }
-.featured-products-viewport::-webkit-scrollbar {
-  display: none; /* ocultar barra en Chrome/Safari */
+.featured-products-grid-right {
+  height: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+}
+.featured-product-card.featured-product-card-right {
+  background-color: #111111 !important;
+  border: 1px solid rgba(212,160,23,0.28) !important;
+  display: block;
+}
+.pactum-local .featured-product-card {
+  border: 1px solid rgba(212,160,23,0.28) !important;
 }
 
-.featured-products-track {
+/* ==== Contenido interno compartido (izquierda y derecha) ==== */
+.featured-product-content {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 0.75rem;
-  width: max-content;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.25rem;
+}
+.featured-product-details {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden;
+  text-align: left;
+}
+.featured-product-details .featured-product-name {
+  padding: 0;
+  text-align: left;
+}
+
+/* ==== Fila superior izquierda: imagen 60% pegada al borde izquierdo ==== */
+/* La tarjeta usa overflow-hidden + rounded-xl para recortar la imagen con las esquinas. */
+.featured-product-card-left {
+  padding: 0 !important;
+}
+.featured-product-card-left .featured-card-select {
+  padding: 0;
+}
+.featured-product-card-left .featured-product-content {
+  display: flex;
   align-items: stretch;
-  /* height eliminado para que se ajuste al contenido */
+  gap: 0.3rem;
+  width: 100%;
+  height: auto;
+  padding: 0;
+}
+.featured-product-card-left .featured-product-image {
+  width: 60%;
+  flex: 0 0 60%;
+  height: auto;
+  min-height: 56px;
+  object-fit: contain;
+  object-position: left center;
+  background-color: transparent;
+  border-radius: 0;
+}
+.featured-product-card-left .featured-product-details {
+  padding: 0.15rem 0.35rem 0.15rem 0;
+}
+
+/* ==== Columna derecha: imagen 68% / texto 32% ==== */
+.featured-product-card-right .featured-product-image {
+  width: 68%;
+  height: 100%;
+  min-height: 56px;
+  flex: 0 0 68%;
+  background-color: transparent;
+}
+
+/* ==== Código destacado de mayor tamaño, con wrap a nueva línea ==== */
+.featured-product-code {
+  width: 100%;
+  color: var(--pactum-primary);
+  font-size: 1.56rem;
+  line-height: 1.885rem;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* ==== Precio destacado de mayor tamaño y con wrap ==== */
+.featured-product-details .featured-product-price {
+  font-size: 1.95rem;
+  line-height: 2.21rem;
+}
+.featured-product-price {
+  color: var(--pactum-accent);
+  font-size: 1.95rem;
+  line-height: 2.21rem;
+  font-weight: 700;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+.featured-product-card-left .featured-product-code {
+  font-size: 1.248rem;
+  line-height: 1.508rem;
+}
+.featured-product-card-left .featured-product-price,
+.featured-product-card-left .featured-product-details .featured-product-price {
+  font-size: 1.56rem;
+  line-height: 1.768rem;
 }
 
 .featured-product-card {
-  flex: 0 0 160px;
-  min-width: 160px;
-  max-width: 160px;
-  /* height eliminado para que se ajuste al contenido */
+  position: relative;
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-}
-@media (max-width: 640px) {
-  .featured-product-card {
-    flex: 0 0 140px;
-    min-width: 140px;
-    max-width: 140px;
-  }
-}
-
-.featured-product-card .relative {
-  height: 120px;
-  flex-shrink: 0;
-  border-radius: 0.75rem;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
-  background-color: rgba(58,43,8,0.2);
 }
-.featured-product-card img {
+.featured-card-select {
+  display: flex;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.featured-product-card-right .featured-card-select {
+  display: block;
+}
+.featured-remove-button {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  z-index: 2;
+  display: flex;
+  width: 1.6rem;
+  height: 1.6rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255,255,255,0.75);
+  border-radius: 9999px;
+  background-color: #dc2626;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease-in-out;
+  cursor: pointer;
+}
+.featured-product-card:hover .featured-remove-button,
+.featured-product-card:focus-within .featured-remove-button {
+  opacity: 1;
+  pointer-events: auto;
+}
+.featured-remove-button:disabled {
+  cursor: wait;
+}
+.featured-product-image {
+  width: 100%;
+  height: 64px;
   object-fit: contain;
+  background-color: rgba(58,43,8,0.2);
+}
+/* Nombre: tamaño original, sin elipsis, con salto de línea si no cabe */
+.featured-product-name {
+  display: block;
+  width: 100%;
+  padding: 0.15rem 0.25rem 0;
+  color: var(--pactum-textBase);
+  font-size: 0.85rem;
+  line-height: 1.1rem;
+  text-align: center;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
 }
 
 .tables-wrapper .left-table { flex: 1 1 0; min-width: 0; }
