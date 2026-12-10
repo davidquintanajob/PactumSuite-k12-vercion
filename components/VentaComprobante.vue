@@ -327,8 +327,8 @@ function printReceipt() {
 				margin-bottom: 8px;
 			}
 			.receipt-logo {
-				max-width: 45mm;
-				max-height: 18mm;
+				max-width: 58.5mm;
+				max-height: 23.4mm;
 				width: auto;
 				height: auto;
 				display: block;
@@ -476,8 +476,8 @@ async function sharePdf() {
 	margin-bottom: 10px;
 }
 .receipt-logo {
-	max-width: 50mm;
-	max-height: 20mm;
+	max-width: 65mm;
+	max-height: 26mm;
 	width: auto;
 	height: auto;
 	display: block;
@@ -529,8 +529,8 @@ async function sharePdf() {
 		border: none !important;
 	}
 	.receipt-logo {
-		max-width: 45mm !important;
-		max-height: 18mm !important;
+		max-width: 58.5mm !important;
+		max-height: 23.4mm !important;
 		width: auto !important;
 		height: auto !important;
 		object-fit: contain !important;
