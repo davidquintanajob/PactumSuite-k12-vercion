@@ -11,8 +11,8 @@
 				<div ref="receiptEl" class="receipt-preview mx-auto">
 					<!-- Encabezado del comprobante -->
 					<div class="receipt-header text-center mb-3">
-						<!-- Nombre del local - Más grande -->
-						<div class="text-xl font-bold mb-1">CENITORR S.R.L</div>
+						<!-- Logo del local -->
+						<img src="/logo-imp.png" alt="CENITORR S.R.L" class="receipt-logo mx-auto mb-2">
 						<!-- Comprobante de Venta - Reducido -->
 						<div class="text-base font-semibold text-gray-700">Comprobante de Venta</div>
 						<!-- Fecha -->
@@ -326,10 +326,14 @@ function printReceipt() {
 				text-align: center; 
 				margin-bottom: 8px;
 			}
-			.receipt-header div:first-child {
-				font-size: 16px;
-				font-weight: bold;
-				margin-bottom: 2px;
+			.receipt-logo {
+				max-width: 45mm;
+				max-height: 18mm;
+				width: auto;
+				height: auto;
+				display: block;
+				margin: 0 auto 3px;
+				object-fit: contain;
 			}
 			.receipt-header div:nth-child(2) {
 				font-size: 13px;
@@ -471,10 +475,13 @@ async function sharePdf() {
 	text-align: center; 
 	margin-bottom: 10px;
 }
-.receipt-header div:first-child {
-	font-size: 18px;
-	font-weight: bold;
-	margin-bottom: 3px;
+.receipt-logo {
+	max-width: 50mm;
+	max-height: 20mm;
+	width: auto;
+	height: auto;
+	display: block;
+	object-fit: contain;
 }
 .receipt-header div:nth-child(2) {
 	font-size: 14px;
@@ -521,8 +528,12 @@ async function sharePdf() {
 		box-shadow: none !important;
 		border: none !important;
 	}
-	.receipt-header div:first-child {
-		font-size: 16px !important;
+	.receipt-logo {
+		max-width: 45mm !important;
+		max-height: 18mm !important;
+		width: auto !important;
+		height: auto !important;
+		object-fit: contain !important;
 	}
 	.receipt-header div:nth-child(2) {
 		font-size: 13px !important;
