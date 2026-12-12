@@ -14,9 +14,26 @@
         </div>
         <div class="flex-1">
           <div class="flex justify-between items-center">
-            <span class="text-gray-600">1 Euro (EUR)</span>
+            <span class="text-gray-600">1 Euro (ECU)</span>
             <span class="font-semibold">
               <span v-if="currentEurRate">{{ currentEurRate.toFixed(2) }}</span>
+              <span v-else class="text-gray-400">--.--</span>
+              <span class="text-gray-500 text-sm ml-1">CUP</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MLC -->
+      <div class="flex items-center mt-3 pt-3 border-t">
+        <div class="w-8 h-6 bg-gray-200 rounded flex items-center justify-center mr-3">
+          <span class="text-sm">MLC</span>
+        </div>
+        <div class="flex-1">
+          <div class="flex justify-between items-center">
+            <span class="text-gray-600">1 Moneda Libremente Convertible (MLC)</span>
+            <span class="font-semibold">
+              <span v-if="currentMlcRate != null">{{ currentMlcRate.toFixed(2) }}</span>
               <span v-else class="text-gray-400">--.--</span>
               <span class="text-gray-500 text-sm ml-1">CUP</span>
             </span>
@@ -33,14 +50,14 @@
           <div class="flex justify-between items-center">
             <span class="text-gray-600">1 Dólar estadounidense (USD)</span>
             <span class="font-semibold">
-              <span v-if="currentUsdRate">{{ currentUsdRate.toFixed(2) }}</span>
+              <span v-if="currentUsdRate != null">{{ currentUsdRate.toFixed(2) }}</span>
               <span v-else class="text-gray-400">--.--</span>
               <span class="text-gray-500 text-sm ml-1">CUP</span>
             </span>
           </div>
           <div class="text-xs text-gray-500 mt-1">
             <span v-if="loadingRate" class="text-blue-500">Actualizando...</span>
-            <span v-else-if="currentUsdRate">Valor obtenido del mercado informal</span>
+            <span v-else-if="currentUsdRate != null">Valor obtenido de ElToque</span>
             <span v-else class="text-amber-600">No disponible</span>
           </div>
         </div>
@@ -250,6 +267,7 @@ const cambio = ref('')
 const savingCambio = ref(false)
 const currentUsdRate = ref(null)
 const currentEurRate = ref(null)
+const currentMlcRate = ref(null)
 const loadingRate = ref(false)
 
 // -------------------- Estado de productos seleccionados --------------------
@@ -390,16 +408,26 @@ onMounted(async () => {
 const fetchExchangeRate = async () => {
   loadingRate.value = true
   try {
-    const response = await fetch(`${config.public.backendHost}/exchange-rate`, {
-      headers: getAuthHeaders()
-    })
+    const response = await fetch('/api/exchange-rate')
     if (!response.ok) {
-      console.warn('No se pudo obtener la tasa desde ' + `${config.public.backendHost}/exchange-rate`)
+      console.warn('No se pudo obtener la tasa desde la API de ElToque')
       return
     }
     const data = await response.json()
-    if (data.rate != null) currentUsdRate.value = Number(data.rate)
-    if (data.eur != null) currentEurRate.value = Number(data.eur)
+    const tasas = data.tasas || {}
+    const usdRate = tasas.USD
+    const eurRate = tasas.ECU
+    const mlcRate = tasas.MLC
+
+    currentUsdRate.value = usdRate != null && Number.isFinite(Number(usdRate))
+      ? Number(usdRate)
+      : null
+    currentEurRate.value = eurRate != null && Number.isFinite(Number(eurRate))
+      ? Number(eurRate)
+      : null
+    currentMlcRate.value = mlcRate != null && Number.isFinite(Number(mlcRate))
+      ? Number(mlcRate)
+      : null
   } catch (error) {
     console.error('Error al obtener tasa:', error)
   } finally {
