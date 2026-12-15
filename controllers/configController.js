@@ -1,10 +1,13 @@
 const fs = require('fs').promises;
 const path = require('path');
 const axios = require('axios');
+const crypto = require('crypto');
+const Usuario = require('../models/usuario');
 
 const CONFIG_PATH = path.join(process.cwd(), 'config.txt');
 // Al inicio, junto a las otras constantes
 const CONFIG_JSON_PATH = path.join(process.cwd(), 'config.json');
+const FIRMAS_DIR = path.join(process.cwd(), 'fotoProducto', 'firmas fotos');
 
 async function getConfig(req, res) {
   try {
@@ -157,6 +160,112 @@ async function updateJsonConfig(req, res) {
   }
 }
 
+async function updateUserSignature(req, res) {
+  const { id_usuario, imagen } = req.body || {};
+  const userId = Number(id_usuario);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'id_usuario debe ser un entero positivo.' });
+  }
+  if (typeof imagen !== 'string') {
+    return res.status(400).json({ error: 'El campo imagen debe contener una imagen en base64.' });
+  }
+
+  const match = /^data:image\/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+={0,2})$/.exec(imagen);
+  if (!match) {
+    return res.status(400).json({
+      error: 'Formato de imagen inválido. Use una data URI base64 PNG, JPEG, WEBP o GIF.',
+    });
+  }
+
+  const base64Data = match[2];
+  const imageBuffer = Buffer.from(base64Data, 'base64');
+  if (
+    imageBuffer.length === 0 ||
+    imageBuffer.toString('base64').replace(/=+$/, '') !== base64Data.replace(/=+$/, '')
+  ) {
+    return res.status(400).json({ error: 'El contenido de imagen base64 no es válido.' });
+  }
+
+  const extension = match[1] === 'jpeg' ? 'jpg' : match[1];
+
+  try {
+    const usuario = await Usuario.findOne({ where: { id_usuario: userId } });
+    if (!usuario) {
+      return res.status(404).json({ error: 'El usuario especificado no existe.' });
+    }
+
+    await fs.mkdir(FIRMAS_DIR, { recursive: true });
+    const filename = `firma_usuario_${userId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${extension}`;
+    const savedFilePath = path.join(FIRMAS_DIR, filename);
+    await fs.writeFile(savedFilePath, imageBuffer, { flag: 'wx' });
+
+    const previousSignatures = (await fs.readdir(FIRMAS_DIR)).filter(
+      (file) =>
+        file !== filename &&
+        file.startsWith(`firma_usuario_${userId}_`) &&
+        /\.(png|jpe?g|webp|gif)$/i.test(file)
+    );
+    await Promise.all(
+      previousSignatures.map((file) => fs.unlink(path.join(FIRMAS_DIR, file)))
+    );
+
+    return res.status(200).json({
+      message: 'Firma actualizada correctamente.',
+      id_usuario: userId,
+      imagen: `/fotoProducto/firmas%20fotos/${filename}`,
+    });
+  } catch (error) {
+    console.error('Error al actualizar la firma del usuario:', error);
+    return res.status(500).json({ error: 'No se pudo actualizar la firma del usuario.' });
+  }
+}
+
+async function getUserSignatures(req, res) {
+  const requestedUserId = req.query.id_usuario;
+  let userIdFilter;
+
+  if (requestedUserId !== undefined) {
+    userIdFilter = Number(requestedUserId);
+    if (!Number.isSafeInteger(userIdFilter) || userIdFilter <= 0) {
+      return res.status(400).json({ error: 'id_usuario debe ser un entero positivo.' });
+    }
+  }
+
+  try {
+    let files;
+    try {
+      files = await fs.readdir(FIRMAS_DIR, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === 'ENOENT') {
+        return res.status(200).json({ firmas: [] });
+      }
+      throw error;
+    }
+
+    const firmas = files
+      .filter((file) => file.isFile())
+      .map((file) => {
+        const match = /^firma_usuario_(\d+)_.*\.(png|jpe?g|webp|gif)$/i.exec(file.name);
+        if (!match) return null;
+
+        const idUsuario = Number(match[1]);
+        if (userIdFilter !== undefined && idUsuario !== userIdFilter) return null;
+
+        return {
+          id_usuario: idUsuario,
+          url: `/fotoProducto/firmas%20fotos/${encodeURIComponent(file.name)}`,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.id_usuario - b.id_usuario);
+
+    return res.status(200).json({ firmas });
+  } catch (error) {
+    console.error('Error al obtener las firmas de usuarios:', error);
+    return res.status(500).json({ error: 'No se pudieron obtener las firmas de usuarios.' });
+  }
+}
+
 // Exportar las nuevas funciones junto con las existentes
 module.exports = {
   getConfig,
@@ -164,4 +273,6 @@ module.exports = {
   getExchangeRate,
   getJsonConfig,      // <-- nuevo
   updateJsonConfig,   // <-- nuevo
+  updateUserSignature,
+  getUserSignatures,
 };

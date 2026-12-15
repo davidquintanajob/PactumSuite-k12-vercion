@@ -228,23 +228,25 @@ const cuentaBancariaExists = async (id) => {
 const createVenta = async (ventaData) => {
   const t = await sequelize.transaction();
   try {
+    const ventaValues = ventaData;
+
     // Ensure lista_venta exists
-    if (!ventaData.id_lista_venta) {
+    if (!ventaValues.id_lista_venta) {
       await t.rollback();
       const err = new Error('id_lista_venta es obligatorio'); err.status = 400; err.errors = ['id_lista_venta es obligatorio'];
       throw err;
     }
-    const lv = await ListaVenta.findOne({ where: { id_lista_venta: ventaData.id_lista_venta }, transaction: t, lock: true });
+    const lv = await ListaVenta.findOne({ where: { id_lista_venta: ventaValues.id_lista_venta }, transaction: t, lock: true });
     if (!lv) { await t.rollback(); const err = new Error('Lista de venta no existe'); err.status = 400; err.errors = ['Lista de venta no existe']; throw err; }
     // If it's a product sale, validate product stock
-    if (ventaData.id_producto) {
-      const product = await Producto.findOne({ where: { id_producto: ventaData.id_producto }, transaction: t, lock: true });
+    if (ventaValues.id_producto) {
+      const product = await Producto.findOne({ where: { id_producto: ventaValues.id_producto }, transaction: t, lock: true });
       if (!product) {
         await t.rollback();
         const err = new Error('Producto no existe'); err.status = 400; err.errors = ['Producto no existe'];
         throw err;
       }
-      const cantidadVenta = parseFloat(ventaData.cantidad || 0);
+      const cantidadVenta = parseFloat(ventaValues.cantidad || 0);
       const stock = parseFloat(product.cantidadExistencia || 0);
       if (isNaN(cantidadVenta) || cantidadVenta < 0) {
         await t.rollback();
@@ -259,12 +261,12 @@ const createVenta = async (ventaData) => {
       }
     }
 
-    const created = await Venta.create(ventaData, { transaction: t });
+    const created = await Venta.create(ventaValues, { transaction: t });
 
     // If product sale, decrement stock
-    if (ventaData.id_producto) {
-      const product = await Producto.findOne({ where: { id_producto: ventaData.id_producto }, transaction: t, lock: true });
-      const cantidadVenta = parseFloat(ventaData.cantidad || 0);
+    if (ventaValues.id_producto) {
+      const product = await Producto.findOne({ where: { id_producto: ventaValues.id_producto }, transaction: t, lock: true });
+      const cantidadVenta = parseFloat(ventaValues.cantidad || 0);
       const newStock = (parseFloat(product.cantidadExistencia || 0) - cantidadVenta);
       await product.update({ cantidadExistencia: newStock }, { transaction: t });
     }
@@ -311,7 +313,6 @@ const updateVenta = async (id, ventaData) => {
     const oldProductoId = venta.id_producto;
     const oldServicioId = venta.id_servicio;
     const oldCantidad = parseFloat(venta.cantidad || 0);
-
     const newProductoId = ventaData.id_producto !== undefined ? ventaData.id_producto : oldProductoId;
     const newServicioId = ventaData.id_servicio !== undefined ? ventaData.id_servicio : oldServicioId;
     const newCantidad = ventaData.cantidad !== undefined ? parseFloat(ventaData.cantidad || 0) : oldCantidad;

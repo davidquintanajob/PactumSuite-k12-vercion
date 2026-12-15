@@ -10,6 +10,11 @@ const ListaVenta = sequelize.define('lista_venta', {
   nota: {
     type: DataTypes.TEXT,
     allowNull: true,
+  },
+  num_factura: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+    defaultValue: null,
   }
 }, {
   timestamps: true,

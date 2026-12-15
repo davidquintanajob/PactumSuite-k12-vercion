@@ -5,6 +5,60 @@ const Servicio = require('../models/servicio');
 const Usuario = require('../models/usuario');
 const { Op } = require('sequelize');
 
+const getYearRange = (year) => ({
+  start: new Date(Date.UTC(year, 0, 1)),
+  end: new Date(Date.UTC(year + 1, 0, 1)),
+});
+
+const validateYear = (year) => {
+  const parsedYear = Number(year);
+  if (!Number.isInteger(parsedYear) || parsedYear < 1900 || parsedYear > 2100) {
+    const error = new Error('El año debe ser un número entero entre 1900 y 2100.');
+    error.status = 400;
+    error.errors = [error.message];
+    throw error;
+  }
+  return parsedYear;
+};
+
+const getListaYear = (dateValue) => {
+  const date = dateValue instanceof Date ? dateValue : new Date(dateValue);
+  if (Number.isNaN(date.getTime())) {
+    const error = new Error('La fecha de creación de la lista debe ser válida para asignar num_factura.');
+    error.status = 400;
+    error.errors = [error.message];
+    throw error;
+  }
+  return date.getUTCFullYear();
+};
+
+const lockNumFacturaYear = async (year, transaction) => {
+  const sequelize = require('../helpers/database');
+  await sequelize.query(
+    'SELECT pg_advisory_xact_lock(hashtext(:lockKey))',
+    {
+      replacements: { lockKey: `lista-ventas-num-factura-${year}` },
+      transaction,
+    }
+  );
+};
+
+const getNextNumFacturaForYear = async (year, transaction) => {
+  const { start, end } = getYearRange(year);
+  const highestNumber = await ListaVenta.max('num_factura', {
+    where: {
+      num_factura: { [Op.ne]: null },
+      createdAt: { [Op.gte]: start, [Op.lt]: end },
+    },
+    transaction,
+  });
+  return (highestNumber === null ? 0 : Number(highestNumber)) + 1;
+};
+
+const getNextNumFactura = async (year) => {
+  return getNextNumFacturaForYear(validateYear(year));
+};
+
 const getAllListaVentas = async () => {
   try {
     return await ListaVenta.findAll({
@@ -38,10 +92,28 @@ const getListaVentaById = async (id) => {
 };
 
 const createListaVenta = async (data) => {
+  const sequelize = require('../helpers/database');
+  const transaction = await sequelize.transaction();
   try {
-    const created = await ListaVenta.create(data);
-    return await ListaVenta.findOne({ where: { id_lista_venta: created.id_lista_venta }, include: [{ model: Venta, as: 'ventas', include: [{ model: Producto, as: 'producto' }, { model: Servicio, as: 'servicio' }, { model: Usuario, as: 'usuario' }] }] });
+    const { asignar_num_factura, ...listaValues } = data;
+    const created = await ListaVenta.create(listaValues, { transaction });
+    if (asignar_num_factura) {
+      const year = getListaYear(created.createdAt);
+      await lockNumFacturaYear(year, transaction);
+      await created.update(
+        { num_factura: await getNextNumFacturaForYear(year, transaction) },
+        { transaction }
+      );
+    }
+    const result = await ListaVenta.findOne({
+      where: { id_lista_venta: created.id_lista_venta },
+      include: [{ model: Venta, as: 'ventas', include: [{ model: Producto, as: 'producto' }, { model: Servicio, as: 'servicio' }, { model: Usuario, as: 'usuario' }] }],
+      transaction,
+    });
+    await transaction.commit();
+    return result;
   } catch (error) {
+    try { await transaction.rollback(); } catch (rollbackErr) { console.error('Rollback error createListaVenta', rollbackErr); }
     console.error('Error en createListaVenta:', error);
     if (!error.errors || !Array.isArray(error.errors)) {
       const err = new Error(error.message || 'Error interno al crear lista');
@@ -53,7 +125,7 @@ const createListaVenta = async (data) => {
   }
 };
 
-const createListaWithVentas = async (nota, ventasArray) => {
+const createListaWithVentas = async (nota, ventasArray, asignarNumFactura = false) => {
   const sequelize = require('../helpers/database');
   const Venta = require('../models/venta');
   const Producto = require('../models/producto');
@@ -64,6 +136,14 @@ const createListaWithVentas = async (nota, ventasArray) => {
   const t = await sequelize.transaction();
   try {
     const lista = await ListaVenta.create({ nota }, { transaction: t });
+    if (asignarNumFactura) {
+      const year = getListaYear(lista.createdAt);
+      await lockNumFacturaYear(year, t);
+      await lista.update(
+        { num_factura: await getNextNumFacturaForYear(year, t) },
+        { transaction: t }
+      );
+    }
 
     for (let i = 0; i < ventasArray.length; i++) {
       const v = ventasArray[i];
@@ -270,12 +350,29 @@ const filterListaVentas = async (filters = {}, page = 1, limit = 10) => {
 };
 
 const updateListaVenta = async (id, data) => {
+  const sequelize = require('../helpers/database');
+  const transaction = await sequelize.transaction();
   try {
-    const lv = await ListaVenta.findOne({ where: { id_lista_venta: id } });
-    if (!lv) return null;
-    await lv.update(data);
+    const lv = await ListaVenta.findOne({
+      where: { id_lista_venta: id },
+      transaction,
+      lock: true,
+    });
+    if (!lv) {
+      await transaction.rollback();
+      return null;
+    }
+    const { asignar_num_factura, ...listaValues } = data;
+    if (asignar_num_factura && lv.num_factura == null) {
+      const year = getListaYear(lv.createdAt);
+      await lockNumFacturaYear(year, transaction);
+      listaValues.num_factura = await getNextNumFacturaForYear(year, transaction);
+    }
+    await lv.update(listaValues, { transaction });
+    await transaction.commit();
     return lv;
   } catch (error) {
+    try { await transaction.rollback(); } catch (rollbackErr) { console.error('Rollback error updateListaVenta', rollbackErr); }
     console.error('Error en updateListaVenta:', error);
     if (!error.errors || !Array.isArray(error.errors)) {
       const err = new Error(error.message || 'Error interno al actualizar lista');
@@ -325,6 +422,7 @@ const deleteListaVenta = async (id) => {
 module.exports = {
   getAllListaVentas,
   filterListaVentas,
+  getNextNumFactura,
   createListaWithVentas,
   getListaVentaById,
   createListaVenta,

@@ -1,6 +1,14 @@
 const express = require('express');
 const router = express.Router();
-const { getConfig, setConfig, getExchangeRate, updateJsonConfig, getJsonConfig } = require('../controllers/configController');
+const {
+  getConfig,
+  setConfig,
+  getExchangeRate,
+  updateJsonConfig,
+  getJsonConfig,
+  updateUserSignature,
+  getUserSignatures,
+} = require('../controllers/configController');
 
 /**
  * @openapi
@@ -151,5 +159,81 @@ router.get('/config/json', getJsonConfig);
  *     security: []
  */
 router.put('/config/json', updateJsonConfig);
+
+/**
+ * @openapi
+ * /config/firmas:
+ *   put:
+ *     tags:
+ *       - Configuration
+ *     summary: Crear o reemplazar la firma de un usuario
+ *     description: Guarda una imagen base64 dentro de `fotoProducto/firmas fotos` y reemplaza la firma anterior del mismo usuario.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - id_usuario
+ *               - imagen
+ *             properties:
+ *               id_usuario:
+ *                 type: integer
+ *               imagen:
+ *                 type: string
+ *                 description: Data URI base64 PNG, JPEG, WEBP o GIF.
+ *     responses:
+ *       200:
+ *         description: Firma actualizada correctamente
+ *       400:
+ *         description: id_usuario o imagen inválidos
+ *       404:
+ *         description: Usuario no encontrado
+ *       500:
+ *         description: Error al guardar la firma
+ *     security: []
+ */
+router.put('/config/firmas', updateUserSignature);
+
+/**
+ * @openapi
+ * /config/firmas:
+ *   get:
+ *     tags:
+ *       - Configuration
+ *     summary: Obtener las rutas de las firmas guardadas
+ *     description: Devuelve las URLs públicas de las firmas; opcionalmente filtra por id_usuario.
+ *     parameters:
+ *       - in: query
+ *         name: id_usuario
+ *         required: false
+ *         schema:
+ *           type: integer
+ *         description: Filtra la firma de un usuario específico.
+ *     responses:
+ *       200:
+ *         description: Lista de firmas con su usuario y URL pública
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 firmas:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id_usuario:
+ *                         type: integer
+ *                       url:
+ *                         type: string
+ *       400:
+ *         description: id_usuario inválido
+ *       500:
+ *         description: Error al leer las firmas
+ *     security: []
+ */
+router.get('/config/firmas', getUserSignatures);
 
 module.exports = router;

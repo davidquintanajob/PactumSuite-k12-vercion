@@ -6,6 +6,7 @@ logs/app.log
 *.log
 npm-debug.log*
 config.txt
+config.json
 fotoProducto/
 
 # Environment variables

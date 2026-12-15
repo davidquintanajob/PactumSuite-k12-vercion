@@ -28,8 +28,12 @@ const authenticate = require('../helpers/authenticate');
  *               nota:
  *                 type: string
  *                 description: Nota opcional de la lista
+ *               num_factura:
+ *                 type: boolean
+ *                 description: En true, asigna automáticamente el siguiente consecutivo disponible para el año de creación de la lista.
  *           example:
  *             nota: "Notas de la lista"
+ *             num_factura: true
  *     responses:
  *       201:
  *         description: Lista creada
@@ -53,6 +57,9 @@ router.post('/ListaVenta', authenticate(), listaVentaController.createListaVenta
  *             properties:
  *               nota:
  *                 type: string
+ *               num_factura:
+ *                 type: boolean
+ *                 description: En true, asigna automáticamente el siguiente consecutivo disponible para el año de creación de la lista.
  *               ventas:
  *                 type: array
  *                 items:
@@ -77,6 +84,7 @@ router.post('/ListaVenta', authenticate(), listaVentaController.createListaVenta
  *                       format: double
  *           example:
  *             nota: "Lista con varias ventas"
+ *             num_factura: true
  *             ventas:
  *               - id_producto: 1
  *                 id_usuario: 1
@@ -175,6 +183,33 @@ router.get('/ListaVenta', authenticate(), listaVentaController.getListaVentas);
 
 /**
  * @swagger
+ * /ListaVenta/nextNumFactura/{year}:
+ *   get:
+ *     tags: [ListaVenta]
+ *     summary: Obtener el siguiente consecutivo de factura disponible para las listas de un año
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: year
+ *         required: true
+ *         schema:
+ *           type: integer
+ *           minimum: 1900
+ *           maximum: 2100
+ *         description: Año de creación de la lista para el que se consulta el próximo num_factura.
+ *     responses:
+ *       200:
+ *         description: Siguiente num_factura disponible.
+ *       400:
+ *         description: Año inválido.
+ *       500:
+ *         description: Error del servidor.
+ */
+router.get('/ListaVenta/nextNumFactura/:year', authenticate(), listaVentaController.getNextNumFactura);
+
+/**
+ * @swagger
  * /ListaVenta/{id}:
  *   get:
  *     tags: [ListaVenta]
@@ -219,8 +254,12 @@ router.get('/ListaVenta/:id', authenticate(), listaVentaController.getListaVenta
  *               nota:
  *                 type: string
  *                 description: Nueva nota de la lista
+ *               num_factura:
+ *                 type: boolean
+ *                 description: En true, asigna un consecutivo si la lista aún no tiene uno. No permite asignar un número manualmente.
  *           example:
  *             nota: "Nota actualizada"
+ *             num_factura: true
  *     responses:
  *       200:
  *         description: Lista actualizada

@@ -288,7 +288,6 @@ const updateVenta = async (req, res) => {
     if (id_cuentaBancaria !== undefined) payload.id_cuentaBancaria = id_cuentaBancaria;
     if (forma_pago !== undefined) payload.forma_pago = forma_pago;
     if (cambioUSD_al_vender !== undefined) payload.cambioUSD_al_vender = cambioUSD_al_vender;
-
     const updated = await ventaService.updateVenta(id, payload);
     return res.status(200).json({ data: updated });
   } catch (error) {
@@ -338,5 +337,5 @@ module.exports = {
   createVenta,
   updateVenta,
   deleteVenta
-  ,filterVentas
+  ,filterVentas,
 };

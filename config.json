@@ -1,8 +1,8 @@
 {
   "productos": [
     {
-      "id_producto": 3,
-      "nombre": "Cerveza CRISTAL"
+      "id_producto": 1,
+      "nombre": "Cerveza WIDMILL"
     },
     {
       "id_producto": 26,
@@ -17,8 +17,43 @@
       "nombre": "Cable 30 cm"
     },
     {
-      "id_producto": 8,
-      "nombre": "Batería 12V 100ah"
+      "id_producto": 47,
+      "nombre": "Lavadora auto 7.5 K"
+    },
+    {
+      "id_producto": 57,
+      "nombre": "Nevera MILEXUS 6 P"
+    },
+    {
+      "id_producto": 14,
+      "nombre": "Café TESTA"
+    },
+    {
+      "id_producto": 13,
+      "nombre": "Cafetera electric 6 TAZAS"
+    },
+    {
+      "id_producto": 63,
+      "nombre": "test"
+    },
+    {
+      "id_producto": 60,
+      "nombre": "Ventilador de PARED"
+    },
+    {
+      "id_producto": 3,
+      "nombre": "Cerveza CRISTAL"
+    },
+    {
+      "id_producto": 5,
+      "nombre": "Cerveza MAYABE"
     }
-  ]
+  ],
+  "datos_facturacion": {
+    "nombre": "CeniTorr",
+    "nie": "03121973185",
+    "cuenta_bancaria": "0652470030175316",
+    "direccion": "Reparto La Ford edificio 9 apartamento 2, Municipio Sancti Spiritus, Provincia",
+    "telefono": "56242671"
+  }
 }

@@ -31,9 +31,15 @@ const getListaVentaById = async (req, res) => {
 };
 
 const createListaVenta = async (req, res) => {
-  const { nota } = req.body || {};
+  const { nota, num_factura } = req.body || {};
+  if (num_factura !== undefined && typeof num_factura !== 'boolean') {
+    return res.status(400).json({ errors: ['num_factura debe ser un booleano'] });
+  }
   try {
-    const created = await listaVentaService.createListaVenta({ nota });
+    const created = await listaVentaService.createListaVenta({
+      nota,
+      asignar_num_factura: num_factura === true,
+    });
     return res.status(201).json({ data: created });
   } catch (error) {
     console.error('Error al crear la lista:', error);
@@ -44,8 +50,11 @@ const createListaVenta = async (req, res) => {
 };
 
 const createListaWithVentas = async (req, res) => {
-  const { nota, ventas } = req.body || {};
+  const { nota, ventas, num_factura } = req.body || {};
   try {
+    if (num_factura !== undefined && typeof num_factura !== 'boolean') {
+      return res.status(400).json({ errors: ['num_factura debe ser un booleano'] });
+    }
     if (!Array.isArray(ventas) || ventas.length === 0) {
       return res.status(400).json({ errors: ['Se requiere un arreglo no vacío de ventas'] });
     }
@@ -121,7 +130,7 @@ const createListaWithVentas = async (req, res) => {
     }
 
     // All validations passed — delegate to service which will create lista and ventas in one transaction
-    const created = await listaVentaService.createListaWithVentas(nota, ventas);
+    const created = await listaVentaService.createListaWithVentas(nota, ventas, num_factura === true);
     return res.status(201).json({ data: created });
   } catch (error) {
     console.error('Error al crear lista con ventas:', error);
@@ -152,15 +161,41 @@ const filterListaVentas = async (req, res) => {
 
 const updateListaVenta = async (req, res) => {
   const { id } = req.params;
-  const { nota } = req.body || {};
+  const { nota, num_factura } = req.body || {};
+  if (num_factura !== undefined && typeof num_factura !== 'boolean') {
+    return res.status(400).json({ errors: ['num_factura debe ser un booleano'] });
+  }
   try {
-    const updated = await listaVentaService.updateListaVenta(id, { nota });
+    const updated = await listaVentaService.updateListaVenta(id, {
+      nota,
+      asignar_num_factura: num_factura === true,
+    });
     if (!updated) return res.status(404).json({ errors: ['Lista no encontrada'] });
     return res.status(200).json({ data: updated });
   } catch (error) {
     console.error('Error al actualizar la lista:', error);
     const status = error.status || 500;
     const errs = error.errors && Array.isArray(error.errors) ? error.errors : [error.message || 'Error al actualizar la lista'];
+    return res.status(status).json({ errors: errs });
+  }
+};
+
+const getNextNumFactura = async (req, res) => {
+  const { year } = req.params;
+  try {
+    const nextNumFactura = await listaVentaService.getNextNumFactura(year);
+    return res.status(200).json({
+      data: {
+        year: Number(year),
+        nextNumFactura,
+      },
+    });
+  } catch (error) {
+    console.error('Error al obtener el siguiente número de factura de listas:', error);
+    const status = error.status || 500;
+    const errs = error.errors && Array.isArray(error.errors)
+      ? error.errors
+      : [error.message || 'Error al obtener el siguiente número de factura'];
     return res.status(status).json({ errors: errs });
   }
 };
@@ -184,6 +219,7 @@ module.exports = {
   getListaVentaById,
   createListaVenta,
   createListaWithVentas,
+  getNextNumFactura,
   filterListaVentas,
   updateListaVenta,
   deleteListaVenta
