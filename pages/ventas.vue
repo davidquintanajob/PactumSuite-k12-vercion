@@ -235,6 +235,7 @@
     </div>
     <VentaModalSell v-model="showSellModal" :mode="modalMode" :initialData="modalInitialData" @submit="handleNewVentas" @open-comprobante="openComprobanteFromModal" />
     <VentaComprobante v-model="showComprobante" :data="comprobanteData" />
+    <VentaFacturaModal v-model="showFactura" :venta="facturaData" />
   </div>
 </template>
 
@@ -247,6 +248,7 @@ import ConfirmBanner from '@/components/ConfirmBanner.vue';
 import VentaModal from '@/components/VentaModal.vue';
 import VentaModalSell from '@/components/VentaModalSell.vue';
 import VentaComprobante from '@/components/VentaComprobante.vue';
+import VentaFacturaModal from '@/components/VentaFacturaModal.vue';
 import { ref, onMounted, h, computed } from 'vue';
 
 const config = useRuntimeConfig();
@@ -349,6 +351,8 @@ const modalInitialData = ref(null);
 const modalLoading = ref(false);
 const showComprobante = ref(false);
 const comprobanteData = ref(null);
+const showFactura = ref(false);
+const facturaData = ref(null);
 
 const errorBanner = ref(null);
 // Confirmación de eliminación
@@ -431,9 +435,9 @@ const ventasColumns = computed(() => {
 });
 
 const ventasActions = [
-  // Imprimir (placeholder)
+  // Comprobante de venta
   {
-    name: 'Imprimir',
+    name: 'Comprobante',
     icon: {
       render() {
         return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-5 w-5', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
@@ -444,49 +448,28 @@ const ventasActions = [
     },
     buttonClass: 'px-3 py-1 bg-accent text-neutral rounded-md hover:bg-accent/90',
     handler: async (item) => {
-      // Abrir modal del comprobante. Si estamos en modo detallado, obtener lista primero
-      if (viewMode.value === 'normal') {
-        comprobanteData.value = item.rawItem || item;
-        showComprobante.value = true;
-        return;
+      const data = await getSaleDataForAction(item);
+      if (!data) return;
+      comprobanteData.value = data;
+      showComprobante.value = true;
+    }
+  },
+  {
+    name: 'Factura',
+    icon: {
+      render() {
+        return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-5 w-5', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
+          h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M7 3h7l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2z' }),
+          h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M14 3v5h5M9 13h6M9 17h6' })
+        ])
       }
-
-      // detallado: obtener ListaVenta/{id_lista_venta}
-      const raw = item.rawItem || item;
-      const idLista = raw.id_lista_venta || raw.id_lista || raw.id;
-      if (!idLista) {
-        errorBanner.value = { title: 'Error', description: 'ID de lista no encontrado.', type: 'error' };
-        return;
-      }
-      try {
-        modalLoading.value = true;
-        const token = localStorage.getItem('token');
-        const resp = await fetch(`${config.public.backendHost}/ListaVenta/${idLista}`, {
-          method: 'GET',
-          headers: { 'Accept': 'application/json', 'Authorization': token }
-        });
-        if (resp.status === 401) {
-          errorBanner.value = { title: 'Sesión Expirada', description: 'Tu sesión ha expirado.', type: 'warning' };
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          setTimeout(() => navigateTo('/'), 2000);
-          return;
-        }
-        if (!resp.ok) {
-          let txt = await resp.text();
-          try { txt = JSON.parse(txt); } catch (e) {}
-          errorBanner.value = { title: `Error ${resp.status}`, description: JSON.stringify(txt), type: 'error' };
-          return;
-        }
-        const data = await resp.json();
-        comprobanteData.value = data;
-        showComprobante.value = true;
-      } catch (err) {
-        console.error('Error fetching lista venta for comprobante:', err);
-        errorBanner.value = { title: 'Error', description: 'No se pudo cargar la lista de venta.', type: 'error' };
-      } finally {
-        modalLoading.value = false;
-      }
+    },
+    buttonClass: 'px-3 py-1 bg-blue-700 text-white rounded-md hover:bg-blue-800',
+    handler: async (item) => {
+      const data = await getInvoiceDataForAction(item);
+      if (!data) return;
+      facturaData.value = data;
+      showFactura.value = true;
     }
   },
 
@@ -523,6 +506,122 @@ const ventasActions = [
     }
   }
 ];
+
+async function getSaleDataForAction(item) {
+  const raw = item?.rawItem || item || {};
+  if (viewMode.value === 'normal') return raw;
+
+  const idLista = raw.id_lista_venta || raw.id_lista || raw.id;
+  if (!idLista) {
+    errorBanner.value = { title: 'Error', description: 'ID de lista no encontrado.', type: 'error' };
+    return null;
+  }
+
+  try {
+    modalLoading.value = true;
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${config.public.backendHost}/ListaVenta/${idLista}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json', Authorization: token }
+    });
+    if (response.status === 401) {
+      errorBanner.value = { title: 'Sesión Expirada', description: 'Tu sesión ha expirado.', type: 'warning' };
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setTimeout(() => navigateTo('/'), 2000);
+      return null;
+    }
+    if (!response.ok) {
+      let responseText = await response.text();
+      try { responseText = JSON.parse(responseText); } catch (error) {}
+      errorBanner.value = {
+        title: `Error ${response.status}`,
+        description: JSON.stringify(responseText),
+        type: 'error'
+      };
+      return null;
+    }
+    return await response.json();
+  } catch (error) {
+    console.error('Error al cargar los datos de la venta:', error);
+    errorBanner.value = { title: 'Error', description: 'No se pudo cargar la lista de venta.', type: 'error' };
+    return null;
+  } finally {
+    modalLoading.value = false;
+  }
+}
+
+async function getInvoiceDataForAction(item) {
+  const raw = item?.rawItem || item || {};
+  const idLista = raw.id_lista_venta || raw.id_lista || raw.id;
+  if (!idLista) {
+    errorBanner.value = { title: 'Error', description: 'ID de lista no encontrado.', type: 'error' };
+    return null;
+  }
+
+  try {
+    modalLoading.value = true;
+    const token = localStorage.getItem('token');
+    const url = `${config.public.backendHost}/ListaVenta/${encodeURIComponent(idLista)}`;
+    const headers = {
+      Accept: 'application/json',
+      Authorization: token,
+      'Content-Type': 'application/json'
+    };
+
+    const updateResponse = await fetch(url, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ num_factura: true })
+    });
+
+    if (updateResponse.status === 401) {
+      errorBanner.value = { title: 'Sesión Expirada', description: 'Tu sesión ha expirado.', type: 'warning' };
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setTimeout(() => navigateTo('/'), 2000);
+      return null;
+    }
+    if (!updateResponse.ok) {
+      const responseText = await updateResponse.text();
+      errorBanner.value = {
+        title: `Error ${updateResponse.status}`,
+        description: responseText || 'No se pudo asignar el número de factura.',
+        type: 'error'
+      };
+      return null;
+    }
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json', Authorization: token }
+    });
+    if (response.status === 401) {
+      errorBanner.value = { title: 'Sesión Expirada', description: 'Tu sesión ha expirado.', type: 'warning' };
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setTimeout(() => navigateTo('/'), 2000);
+      return null;
+    }
+    if (!response.ok) {
+      const responseText = await response.text();
+      errorBanner.value = {
+        title: `Error ${response.status}`,
+        description: responseText || 'No se pudo cargar la lista de venta.',
+        type: 'error'
+      };
+      return null;
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error al preparar la factura de venta:', error);
+    errorBanner.value = { title: 'Error', description: 'No se pudo preparar la factura de venta.', type: 'error' };
+    return null;
+  } finally {
+    modalLoading.value = false;
+  }
+}
 
 // Computed: determinar si el usuario actual es Invitado
 const isInvitado = computed(() => {

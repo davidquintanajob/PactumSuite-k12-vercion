@@ -140,11 +140,156 @@
 
       <!-- Botón guardar productos destacados -->
       <div class="mt-4">
-        <button @click="saveProductosDestacados" :disabled="savingProductos"
+        <button @click="saveProductosDestacados" :disabled="savingProductos || savingConfigJson"
           class="bg-green-600 hover:bg-green-700 text-white py-2 px-6 rounded font-medium disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors">
           {{ savingProductos ? 'Guardando...' : 'Guardar productos destacados' }}
         </button>
       </div>
+    </div>
+
+    <!-- Datos de facturación -->
+    <form class="mt-8 border-t border-gray-200 pt-6" @submit.prevent="saveDatosFacturacion">
+      <h2 class="mb-2 text-lg font-semibold text-gray-800">Datos para facturas</h2>
+      <p class="mb-4 text-sm text-gray-500">
+        Completa todos los campos. Estos datos se guardarán en la configuración y estarán disponibles para las facturas.
+      </p>
+
+      <label for="facturacion-nombre" class="mb-1 block text-sm font-medium text-gray-700">Nombre</label>
+      <input
+        id="facturacion-nombre"
+        v-model.trim="datosFacturacion.nombre"
+        type="text"
+        autocomplete="name"
+        required
+        class="mb-3 w-full rounded border border-gray-300 p-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+      />
+
+      <label for="facturacion-nie" class="mb-1 block text-sm font-medium text-gray-700">NIE</label>
+      <input
+        id="facturacion-nie"
+        v-model.trim="datosFacturacion.nie"
+        type="text"
+        required
+        class="mb-3 w-full rounded border border-gray-300 p-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+      />
+
+      <label for="facturacion-cuenta" class="mb-1 block text-sm font-medium text-gray-700">Cuenta bancaria</label>
+      <input
+        id="facturacion-cuenta"
+        v-model.trim="datosFacturacion.cuenta_bancaria"
+        type="text"
+        required
+        class="mb-3 w-full rounded border border-gray-300 p-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+      />
+
+      <label for="facturacion-direccion" class="mb-1 block text-sm font-medium text-gray-700">Dirección</label>
+      <input
+        id="facturacion-direccion"
+        v-model.trim="datosFacturacion.direccion"
+        type="text"
+        autocomplete="street-address"
+        required
+        class="mb-3 w-full rounded border border-gray-300 p-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+      />
+
+      <label for="facturacion-telefono" class="mb-1 block text-sm font-medium text-gray-700">Número de teléfono</label>
+      <input
+        id="facturacion-telefono"
+        v-model.trim="datosFacturacion.telefono"
+        type="tel"
+        autocomplete="tel"
+        required
+        class="w-full rounded border border-gray-300 p-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+      />
+
+      <p v-if="datosFacturacionMessage" class="mt-3 text-sm text-green-700">{{ datosFacturacionMessage }}</p>
+      <p v-if="datosFacturacionError" class="mt-3 text-sm text-red-600">{{ datosFacturacionError }}</p>
+      <button
+        type="submit"
+        :disabled="savingDatosFacturacion || savingConfigJson"
+        class="mt-4 rounded bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-400"
+      >
+        {{ savingDatosFacturacion ? 'Guardando...' : 'Guardar datos de facturación' }}
+      </button>
+    </form>
+
+    <!-- Firma de usuario -->
+    <div class="mt-8 pt-6 border-t border-gray-200">
+      <h2 class="text-lg font-semibold text-gray-800 mb-2">Firma de usuario</h2>
+      <p class="text-sm text-gray-500 mb-4">
+        Las firmas se guardan en PNG Base64. Las imágenes mayores de 1280 px se redimensionan antes de enviarse.
+      </p>
+      <label for="firma-usuario" class="block mb-2 text-sm font-medium text-gray-700">Usuario</label>
+      <select
+        id="firma-usuario"
+        v-model="signatureUserId"
+        @change="handleUnsignedUserChange"
+        class="border border-gray-300 p-3 w-full rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+        :disabled="loadingUsers || loadingSignatures || savingSignature"
+      >
+        <option value="" disabled>{{ loadingUsers ? 'Cargando usuarios...' : 'Selecciona un usuario' }}</option>
+        <option v-for="usuario in usuariosSinFirma" :key="usuario.id_usuario" :value="usuario.id_usuario">
+          {{ nombreUsuario(usuario.id_usuario) }}
+        </option>
+      </select>
+
+      <div class="mt-6">
+        <h3 class="mb-3 text-sm font-medium text-gray-700">Firmas registradas</h3>
+        <p v-if="loadingSignatures" class="text-sm text-gray-500">Cargando firmas...</p>
+        <p v-else-if="firmas.length === 0" class="text-sm text-gray-500">No hay firmas registradas.</p>
+        <div v-else class="space-y-3">
+          <div
+            v-for="firma in firmas"
+            :key="firma.id_usuario"
+            class="flex items-center justify-between gap-3 rounded border border-gray-200 p-3"
+          >
+            <div class="flex min-w-0 items-center gap-3">
+              <img
+                :src="firmaImageUrl(firma.url)"
+                :alt="'Firma de ' + nombreUsuario(firma.id_usuario)"
+                class="h-14 w-24 rounded border border-gray-200 bg-white object-contain"
+              />
+              <span class="truncate text-sm text-gray-700">{{ nombreUsuario(firma.id_usuario) }}</span>
+            </div>
+            <button
+              type="button"
+              @click="editSignature(firma)"
+              :disabled="savingSignature"
+              class="shrink-0 rounded px-3 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50 disabled:text-gray-400"
+            >
+              Reemplazar
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <p v-if="editingSignatureUserId" class="mt-4 text-sm text-blue-700">
+        Reemplazando la firma de {{ nombreUsuario(editingSignatureUserId) }}.
+      </p>
+      <label for="firma-imagen" class="block mt-4 mb-2 text-sm font-medium text-gray-700">Imagen de la firma</label>
+      <input
+        id="firma-imagen"
+        type="file"
+        accept="image/*"
+        class="block w-full text-sm text-gray-600 file:mr-4 file:rounded file:border-0 file:bg-blue-50 file:px-4 file:py-2 file:text-blue-700 hover:file:bg-blue-100"
+        :disabled="processingSignature || savingSignature"
+        @change="handleSignatureFile"
+      />
+      <div v-if="signaturePreview" class="mt-4 rounded border border-gray-200 bg-gray-50 p-3">
+        <p class="mb-2 text-sm text-gray-600">{{ signatureFileName }}</p>
+        <img :src="signaturePreview" alt="Vista previa de la firma" class="max-h-40 max-w-full object-contain" />
+      </div>
+      <p v-if="processingSignature" class="mt-3 text-sm text-blue-600">Preparando imagen...</p>
+      <p v-if="signatureMessage" class="mt-3 text-sm text-green-700">{{ signatureMessage }}</p>
+      <p v-if="signatureError" class="mt-3 text-sm text-red-600">{{ signatureError }}</p>
+      <button
+        type="button"
+        @click="saveSignature"
+        :disabled="savingSignature || processingSignature || !(editingSignatureUserId || signatureUserId) || !signatureImageData"
+        class="mt-4 rounded bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-400"
+      >
+        {{ savingSignature ? 'Guardando firma...' : 'Guardar firma' }}
+      </button>
     </div>
 
     <!-- Modales existentes (sin cambios) -->
@@ -273,7 +418,207 @@ const loadingRate = ref(false)
 // -------------------- Estado de productos seleccionados --------------------
 const productosSeleccionados = ref([])
 const savingProductos = ref(false)
+const savingConfigJson = ref(false)
 const MAX_FEATURED_PRODUCTS = 15
+const datosFacturacion = ref({
+  nombre: '',
+  nie: '',
+  cuenta_bancaria: '',
+  direccion: '',
+  telefono: ''
+})
+const savingDatosFacturacion = ref(false)
+const datosFacturacionMessage = ref('')
+const datosFacturacionError = ref('')
+
+// -------------------- Estado de firmas de usuario --------------------
+const usuarios = ref([])
+const firmas = ref([])
+const loadingUsers = ref(false)
+const loadingSignatures = ref(false)
+const signatureUserId = ref('')
+const editingSignatureUserId = ref('')
+const signaturePreview = ref('')
+const signatureImageData = ref('')
+const signatureFileName = ref('')
+const processingSignature = ref(false)
+const savingSignature = ref(false)
+const signatureMessage = ref('')
+const signatureError = ref('')
+
+const usuariosSinFirma = computed(() => {
+  const usuariosConFirma = new Set(firmas.value.map(firma => String(firma.id_usuario)))
+  return usuarios.value.filter(usuario => !usuariosConFirma.has(String(usuario.id_usuario)))
+})
+
+const nombreUsuario = (idUsuario) => {
+  const usuario = usuarios.value.find(item => String(item.id_usuario) === String(idUsuario))
+  return usuario
+    ? (usuario.nombre || usuario.nombre_usuario || ('Usuario ' + idUsuario))
+    : ('Usuario ' + idUsuario)
+}
+
+const firmaImageUrl = (url) => {
+  if (!url || url.startsWith('data:') || /^https?:\/\//i.test(url)) return url
+  const backendHost = config.public.backendHost || ''
+  return `${backendHost.replace(/\/+$/, '')}/${url.replace(/^\/+/, '')}`
+}
+
+const cargarUsuarios = async () => {
+  loadingUsers.value = true
+  try {
+    const response = await fetch(`${config.public.backendHost}/usuario`, {
+      headers: getAuthHeaders()
+    })
+    if (!response.ok) {
+      throw new Error('No se pudo cargar la lista de usuarios')
+    }
+    const data = await response.json()
+    usuarios.value = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : [])
+  } catch (error) {
+    console.error('Error al cargar usuarios para configurar firmas:', error)
+    signatureError.value = error.message || 'No se pudo cargar la lista de usuarios'
+  } finally {
+    loadingUsers.value = false
+  }
+}
+
+const cargarFirmas = async () => {
+  loadingSignatures.value = true
+  try {
+    const response = await fetch(`${config.public.backendHost}/config/firmas`, {
+      headers: getAuthHeaders()
+    })
+    if (!response.ok) {
+      throw new Error('No se pudieron cargar las firmas registradas')
+    }
+    const data = await response.json()
+    firmas.value = Array.isArray(data.firmas) ? data.firmas : []
+  } catch (error) {
+    console.error('Error al cargar las firmas registradas:', error)
+    signatureError.value = error.message || 'No se pudieron cargar las firmas registradas'
+  } finally {
+    loadingSignatures.value = false
+  }
+}
+
+const clearSignatureSelection = () => {
+  signaturePreview.value = ''
+  signatureImageData.value = ''
+  signatureFileName.value = ''
+  signatureMessage.value = ''
+  signatureError.value = ''
+}
+
+const handleUnsignedUserChange = () => {
+  editingSignatureUserId.value = ''
+  clearSignatureSelection()
+}
+
+const editSignature = (firma) => {
+  signatureUserId.value = ''
+  editingSignatureUserId.value = String(firma.id_usuario)
+  signaturePreview.value = firmaImageUrl(firma.url)
+  signatureImageData.value = ''
+  signatureFileName.value = 'Firma actual'
+  signatureMessage.value = ''
+  signatureError.value = ''
+}
+
+const handleSignatureFile = async (event) => {
+  const file = event.target.files && event.target.files[0]
+  signatureMessage.value = ''
+  signatureError.value = ''
+  if (!file) return
+  if (!file.type.startsWith('image/')) {
+    signatureError.value = 'Selecciona un archivo de imagen válido.'
+    event.target.value = ''
+    return
+  }
+
+  processingSignature.value = true
+  try {
+    const imageUrl = URL.createObjectURL(file)
+    try {
+      const image = new Image()
+      await new Promise((resolve, reject) => {
+        image.onload = resolve
+        image.onerror = () => reject(new Error('No se pudo abrir la imagen seleccionada'))
+        image.src = imageUrl
+      })
+
+      const maxDimension = 1280
+      const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('No se pudo procesar la imagen')
+      context.imageSmoothingEnabled = true
+      context.imageSmoothingQuality = 'high'
+      context.drawImage(image, 0, 0, canvas.width, canvas.height)
+
+      const imageData = canvas.toDataURL('image/png')
+      signatureImageData.value = imageData
+      signaturePreview.value = imageData
+      signatureFileName.value = file.name
+    } finally {
+      URL.revokeObjectURL(imageUrl)
+    }
+  } catch (error) {
+    console.error('Error al preparar la imagen de firma:', error)
+    signatureError.value = error.message || 'No se pudo preparar la imagen seleccionada'
+    event.target.value = ''
+  } finally {
+    processingSignature.value = false
+  }
+}
+
+const saveSignature = async () => {
+  const targetUserId = editingSignatureUserId.value || signatureUserId.value
+  if (!targetUserId || !signatureImageData.value) return
+  savingSignature.value = true
+  signatureMessage.value = ''
+  signatureError.value = ''
+  try {
+    const response = await fetch(`${config.public.backendHost}/config/firmas`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
+      body: JSON.stringify({
+        id_usuario: Number(targetUserId),
+        imagen: signatureImageData.value
+      })
+    })
+    if (!response.ok) {
+      throw new Error('No se pudo guardar la firma')
+    }
+    const existingSignature = firmas.value.find(
+      firma => String(firma.id_usuario) === String(targetUserId)
+    )
+    if (existingSignature) {
+      existingSignature.url = signatureImageData.value
+    } else {
+      firmas.value.push({
+        id_usuario: Number(targetUserId),
+        url: signatureImageData.value
+      })
+    }
+    signatureUserId.value = ''
+    editingSignatureUserId.value = String(targetUserId)
+    signaturePreview.value = signatureImageData.value
+    signatureImageData.value = ''
+    signatureFileName.value = 'Firma guardada'
+    signatureMessage.value = 'Firma guardada correctamente.'
+  } catch (error) {
+    console.error('Error al guardar la firma:', error)
+    signatureError.value = error.message || 'No se pudo guardar la firma'
+  } finally {
+    savingSignature.value = false
+  }
+}
 
 // Función para agregar un nuevo slot de producto (hasta 15)
 const agregarProducto = () => {
@@ -299,7 +644,46 @@ const onProductoSeleccionado = (producto, index) => {
   }
 }
 
-// Cargar productos desde el endpoint GET /config/json
+const obtenerConfigJson = async () => {
+  const response = await fetch(`${config.public.backendHost}/config/json`, {
+    headers: getAuthHeaders()
+  })
+  if (!response.ok) {
+    throw new Error('No se pudo obtener la configuración de config.json')
+  }
+  const data = await response.json()
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('La configuración de config.json tiene un formato inválido')
+  }
+  return data
+}
+
+const guardarConfigJson = async (actualizacion) => {
+  if (savingConfigJson.value) {
+    throw new Error('Ya se está guardando otra sección de la configuración')
+  }
+  savingConfigJson.value = true
+  try {
+    const configuracionActual = await obtenerConfigJson()
+    const payload = { ...configuracionActual, ...actualizacion }
+    const response = await fetch(`${config.public.backendHost}/config/json`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getAuthHeaders()
+      },
+      body: JSON.stringify(payload)
+    })
+    if (!response.ok) {
+      throw new Error('No se pudo guardar la configuración de config.json')
+    }
+    return payload
+  } finally {
+    savingConfigJson.value = false
+  }
+}
+
+// Cargar productos y datos de facturación desde el endpoint GET /config/json
 const cargarProductosDesdeBackend = async () => {
   try {
     const response = await fetch(`${config.public.backendHost}/config/json`, {
@@ -311,6 +695,15 @@ const cargarProductosDesdeBackend = async () => {
       return
     }
     const data = await response.json()
+    if (data.datos_facturacion && typeof data.datos_facturacion === 'object') {
+      datosFacturacion.value = {
+        nombre: String(data.datos_facturacion.nombre || ''),
+        nie: String(data.datos_facturacion.nie || ''),
+        cuenta_bancaria: String(data.datos_facturacion.cuenta_bancaria || ''),
+        direccion: String(data.datos_facturacion.direccion || ''),
+        telefono: String(data.datos_facturacion.telefono || '')
+      }
+    }
     if (data && Array.isArray(data.productos)) {
       const prods = data.productos.slice(0, MAX_FEATURED_PRODUCTS)
       while (prods.length < MAX_FEATURED_PRODUCTS) {
@@ -346,21 +739,8 @@ const guardarProductosEnBackend = async () => {
     .filter(p => p.id_producto)
     .map(p => ({ id_producto: p.id_producto, nombre: p.nombre }))
 
-  const payload = { productos: productosParaGuardar }
-
   try {
-    const response = await fetch(`${config.public.backendHost}/config/json`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getAuthHeaders()
-      },
-      body: JSON.stringify(payload)
-    })
-    if (!response.ok) {
-      console.error('Error al guardar productos en config.json:', response.statusText)
-      throw new Error('No se pudo guardar la lista de productos')
-    }
+    await guardarConfigJson({ productos: productosParaGuardar })
     localStorage.setItem('productos_destacados', JSON.stringify(productosSeleccionados.value))
   } catch (error) {
     console.error('Error en guardarProductosEnBackend:', error)
@@ -384,6 +764,8 @@ const updateErrors = ref([])
 // -------------------- Funciones existentes (modificadas) --------------------
 onMounted(async () => {
   fetchExchangeRate()
+  cargarUsuarios()
+  cargarFirmas()
 
   // Cargar cambio_moneda desde config.txt (endpoint /config)
   try {
@@ -609,6 +991,35 @@ const saveProductosDestacados = async () => {
     alert('Error al guardar los productos destacados')
   } finally {
     savingProductos.value = false
+  }
+}
+
+const saveDatosFacturacion = async () => {
+  const datos = {
+    nombre: datosFacturacion.value.nombre.trim(),
+    nie: datosFacturacion.value.nie.trim(),
+    cuenta_bancaria: datosFacturacion.value.cuenta_bancaria.trim(),
+    direccion: datosFacturacion.value.direccion.trim(),
+    telefono: datosFacturacion.value.telefono.trim()
+  }
+  if (Object.values(datos).some(valor => !valor)) {
+    datosFacturacionError.value = 'Completa todos los campos para guardar los datos de facturación.'
+    datosFacturacionMessage.value = ''
+    return
+  }
+
+  savingDatosFacturacion.value = true
+  datosFacturacionError.value = ''
+  datosFacturacionMessage.value = ''
+  try {
+    await guardarConfigJson({ datos_facturacion: datos })
+    datosFacturacion.value = datos
+    datosFacturacionMessage.value = 'Datos de facturación guardados correctamente.'
+  } catch (error) {
+    console.error('Error al guardar los datos de facturación:', error)
+    datosFacturacionError.value = error.message || 'No se pudieron guardar los datos de facturación.'
+  } finally {
+    savingDatosFacturacion.value = false
   }
 }
 </script>
