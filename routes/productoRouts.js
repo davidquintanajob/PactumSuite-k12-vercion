@@ -799,6 +799,6 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  *       500:
  *         description: Error del servidor.
  */
-router.post("/Producto/filterProductos/:page/:limit", authenticate(), productoController.filterProductos);
+router.post("/Producto/filterProductos/:page/:limit", productoController.filterProductos);
 
 module.exports = router;
