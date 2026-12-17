@@ -19,9 +19,9 @@
     </div>
 
     <!-- Layout de dos columnas -->
-    <div class="flex w-full flex-1 h-full">
+    <div class="catalog-layout flex w-full flex-1 h-full">
       <!-- COLUMNA IZQUIERDA: Dos columnas (listas) que contienen todos los elementos -->
-      <div ref="leftScrollRef" class="w-3/5 h-full bg-surface backdrop-blur-sm border-r border-border overflow-auto custom-scrollbar">
+      <div ref="leftScrollRef" class="catalog-products-panel w-3/5 h-full bg-surface backdrop-blur-sm border-r border-border overflow-auto custom-scrollbar">
         <div class="p-4">
           <section class="mb-4">
             <div class="featured-products-grid">
@@ -106,7 +106,7 @@
       </div>
 
       <!-- COLUMNA DERECHA: 10 espacios fijos para productos destacados -->
-      <div class="w-2/5 h-full overflow-hidden bg-surface p-3">
+      <div class="catalog-featured-panel w-2/5 h-full overflow-hidden bg-surface p-3">
         <div v-if="isLoading" class="featured-products-grid featured-products-grid-right">
           <div v-for="i in 10" :key="i" class="rounded-xl bg-surface animate-pulse">
             <div class="h-16 bg-border/30"></div>
@@ -530,11 +530,9 @@ const loadFeaturedProducts = async () => {
     console.warn('No se pudieron leer los productos destacados locales:', error);
   }
 
-  const token = localStorage.getItem('token');
   try {
     const response = await fetch(`${config.public.backendHost}/config/json`, {
       headers: {
-        ...(token ? { Authorization: token } : {}),
         Accept: 'application/json',
       },
     });
@@ -574,7 +572,6 @@ const closeFeaturedPicker = () => {
 const persistFeaturedProducts = async (nextIds) => {
   savingFeatured.value = true;
   try {
-    const token = localStorage.getItem('token');
     const productosParaGuardar = nextIds.map(id => {
       const producto = productosFiltrados.value.find(item => Number(item.id_producto) === id);
       return producto ? { id_producto: id, nombre: producto.nombre } : null;
@@ -584,7 +581,6 @@ const persistFeaturedProducts = async (nextIds) => {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: token } : {}),
         Accept: 'application/json',
       },
       body: JSON.stringify({ productos: productosParaGuardar }),
@@ -637,37 +633,13 @@ const fetchProductos = async () => {
   isLoading.value = true;
   errorBanner.value = null;
 
-  const token = localStorage.getItem('token');
-  if (!token) {
-    errorBanner.value = {
-      title: 'Sin sesión activa',
-      description: 'Inicia sesión para ver el catálogo de productos.',
-      type: 'warning',
-    };
-    isLoading.value = false;
-    initAutoScroll();
-    return;
-  }
-
   try {
     const response = await fetch(`${config.public.backendHost}/Producto`, {
       method: 'GET',
       headers: {
-        'Authorization': token,
         'Accept': 'application/json',
       },
     });
-
-    if (response.status === 401) {
-      errorBanner.value = {
-        title: 'Sesión expirada',
-        description: 'Inicia sesión nuevamente.',
-        type: 'warning'
-      };
-      isLoading.value = false;
-      initAutoScroll();
-      return;
-    }
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
@@ -754,21 +726,6 @@ onBeforeUnmount(() => {
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: #F4C542;
-}
-
-@media (max-width: 768px) {
-  .flex {
-    flex-direction: column;
-  }
-  .w-2\/5, .w-3\/5 {
-    width: 100%;
-    height: 50%;
-  }
-  table {
-    display: block;
-    overflow-x: auto;
-    white-space: nowrap;
-  }
 }
 
 /* Scoped color overrides */
@@ -1055,5 +1012,124 @@ onBeforeUnmount(() => {
 .tables-wrapper tbody.chunk-body:hover,
 .pactum-local .custom-scrollbar:hover {
   scrollbar-color: rgba(255,255,255,0.04) transparent;
+}
+
+@media (max-width: 768px) {
+  .pactum-local.min-h-screen {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+
+  .catalog-layout {
+    flex: none;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .catalog-products-panel,
+  .catalog-featured-panel {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+  }
+
+  .catalog-products-panel {
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--pactum-border);
+  }
+
+  .catalog-featured-panel {
+    order: -1;
+    overflow: visible;
+  }
+
+  .catalog-featured-panel .featured-products-grid-right {
+    height: auto;
+    grid-template-rows: none;
+    grid-auto-rows: minmax(96px, auto);
+  }
+
+  .catalog-products-panel > div:first-child > section .featured-products-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .featured-product-card-right .featured-product-image {
+    width: 45%;
+    height: 76px;
+    min-height: 0;
+    flex-basis: 45%;
+  }
+
+  .featured-product-card-right .featured-product-content {
+    min-height: 96px;
+  }
+
+  .featured-product-card-right .featured-product-code {
+    font-size: 0.9rem;
+    line-height: 1.15rem;
+  }
+
+  .featured-product-card-right .featured-product-price,
+  .featured-product-card-right .featured-product-details .featured-product-price {
+    font-size: 1.15rem;
+    line-height: 1.35rem;
+  }
+
+  .featured-product-card-left .featured-product-code {
+    font-size: 0.9rem;
+    line-height: 1.1rem;
+  }
+
+  .featured-product-card-left .featured-product-price,
+  .featured-product-card-left .featured-product-details .featured-product-price {
+    font-size: 1.1rem;
+    line-height: 1.3rem;
+  }
+
+  .tables-wrapper {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .tables-wrapper .left-table {
+    width: 100%;
+  }
+
+  .tables-wrapper tbody.chunk-body {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .tables-wrapper th,
+  .tables-wrapper td {
+    padding: 0.4rem 0.25rem;
+  }
+
+  .tables-wrapper thead th {
+    font-size: 0.75rem;
+  }
+
+  .tables-wrapper tbody.chunk-body tr.row-item,
+  .tables-wrapper .cell .font-medium {
+    font-size: 0.8rem;
+  }
+
+  .featured-remove-button {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .catalog-products-panel,
+  .catalog-featured-panel {
+    padding: 0.5rem;
+  }
+
+  .catalog-products-panel > div:first-child {
+    padding: 0.5rem;
+  }
 }
 </style>
