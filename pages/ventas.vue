@@ -129,7 +129,16 @@
     <div class="w-[95%] mx-auto px-4 py-4">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-2xl font-bold">Ventas</h2>
-        <div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-if="isAdministrador"
+            type="button"
+            @click="generateSalesReport"
+            :disabled="isLoading || isLoadingSalesReport"
+            class="rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50"
+          >
+            {{ isLoadingSalesReport ? 'Preparando reporte...' : 'Reporte de ventas' }}
+          </button>
           <button v-if="!isInvitado" @click="openCreateModal" class="px-3 py-1 bg-green-600 text-white rounded-md">+ Agregar Venta</button>
         </div>
       </div>
@@ -226,6 +235,162 @@
       </div>
     </div>
 
+    <div v-if="isAdministrador && showSalesReport && salesReport" class="fixed inset-0 z-[12000] flex items-center justify-center bg-black/60 p-3 md:p-6">
+      <section class="w-full max-w-7xl max-h-[95vh] overflow-y-auto rounded-xl bg-slate-100 shadow-2xl">
+        <header class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-white px-5 py-4">
+          <div>
+            <h2 class="text-xl font-bold text-slate-900">Reporte de ventas</h2>
+            <p class="text-sm text-slate-500">
+              {{ salesReport.viewMode === 'normal' ? 'Listas de ventas' : 'Ventas individuales' }}
+              · {{ salesReport.sales.length }} ventas
+              · Generado {{ salesReport.generatedAt }}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              @click="downloadSalesReportExcel"
+              class="rounded-lg bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800"
+            >
+              Descargar Excel
+            </button>
+            <button
+              type="button"
+              @click="downloadSalesReportPdf"
+              :disabled="isGeneratingSalesPdf"
+              class="rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white hover:bg-indigo-800 disabled:cursor-wait disabled:opacity-50"
+            >
+              {{ isGeneratingSalesPdf ? 'Generando PDF...' : 'Descargar PDF' }}
+            </button>
+            <button
+              type="button"
+              @click="showSalesReport = false"
+              class="rounded-lg bg-slate-200 px-4 py-2 font-medium text-slate-800 hover:bg-slate-300"
+            >
+              Cerrar
+            </button>
+          </div>
+        </header>
+
+        <p v-if="salesReportExportError" class="mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {{ salesReportExportError }}
+        </p>
+        <div ref="salesReportContent" class="space-y-6 bg-slate-100 p-5 md:p-7">
+          <div class="overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-900 to-indigo-700 p-6 text-white shadow-lg">
+            <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-200">Pactum · Informe comercial</p>
+            <h1 class="mt-2 text-3xl font-bold">Resumen de ventas</h1>
+            <p class="mt-1 text-sm text-indigo-100">
+              {{ salesReport.filterDescription }}
+            </p>
+          </div>
+
+          <section class="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div class="rounded-xl border border-indigo-100 bg-white p-4 shadow-sm">
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Ventas individuales</p>
+              <p class="mt-2 text-2xl font-bold text-indigo-800">{{ salesReport.totals.salesCount }}</p>
+            </div>
+            <div class="rounded-xl border border-emerald-100 bg-white p-4 shadow-sm">
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Productos vendidos</p>
+              <p class="mt-2 text-2xl font-bold text-emerald-700">{{ salesReport.totals.productsSold }}</p>
+            </div>
+            <div class="rounded-xl border border-sky-100 bg-white p-4 shadow-sm">
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cantidad vendida</p>
+              <p class="mt-2 text-2xl font-bold text-sky-700">{{ formatNumber(salesReport.totals.quantity, 2) }}</p>
+            </div>
+            <div class="rounded-xl border border-amber-100 bg-white p-4 shadow-sm">
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Ingresos CUP</p>
+              <p class="mt-2 text-2xl font-bold text-amber-700">{{ formatNumber(salesReport.totals.revenueCup, 2) }}</p>
+              <p class="text-xs text-slate-500">USD {{ formatNumber(salesReport.totals.revenueUsd, 2) }}</p>
+            </div>
+          </section>
+
+          <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 px-5 py-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Hoja 1 · Resumen</p>
+              <h2 class="text-lg font-bold text-slate-900">Ventas agrupadas por producto</h2>
+              <p class="text-sm text-slate-500">Se incluyen todos los productos, incluso los que no registran ventas.</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[850px] text-left text-sm">
+                <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th class="px-4 py-3">Código</th>
+                    <th class="px-4 py-3">Producto</th>
+                    <th class="px-4 py-3">Unidad</th>
+                    <th class="px-4 py-3 text-right">N.º ventas</th>
+                    <th class="px-4 py-3 text-right">Cantidad</th>
+                    <th class="px-4 py-3 text-right">Ingresos CUP</th>
+                    <th class="px-4 py-3 text-right">Ingresos USD</th>
+                    <th class="px-4 py-3">Estado</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="product in salesReport.products" :key="product.id || product.code || product.name" class="report-row even:bg-slate-50/70">
+                    <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ product.code }}</td>
+                    <td class="px-4 py-3 font-medium text-slate-900">{{ product.name }}</td>
+                    <td class="px-4 py-3 text-slate-600">{{ product.unit }}</td>
+                    <td class="px-4 py-3 text-right font-semibold">{{ product.salesCount }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatNumber(product.quantity, 2) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatNumber(product.revenueCup, 2) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatNumber(product.revenueUsd, 2) }}</td>
+                    <td class="px-4 py-3">
+                      <span :class="product.salesCount ? 'rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800' : 'rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500'">
+                        {{ product.salesCount ? 'Vendido' : 'Sin ventas' }}
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="border-b border-slate-200 px-5 py-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Hoja 2 · Detalle</p>
+              <h2 class="text-lg font-bold text-slate-900">Ventas individuales</h2>
+              <p class="text-sm text-slate-500">Cada línea corresponde a una venta del conjunto filtrado.</p>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[1050px] text-left text-sm">
+                <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th class="px-4 py-3">Fecha</th>
+                    <th class="px-4 py-3">Lista</th>
+                    <th class="px-4 py-3">Código</th>
+                    <th class="px-4 py-3">Producto</th>
+                    <th class="px-4 py-3 text-right">Cantidad</th>
+                    <th class="px-4 py-3 text-right">Precio unitario</th>
+                    <th class="px-4 py-3 text-right">Total CUP</th>
+                    <th class="px-4 py-3 text-right">Total USD</th>
+                    <th class="px-4 py-3">Pago</th>
+                    <th class="px-4 py-3">Usuario</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="sale in salesReport.sales" :key="sale.key" class="report-row even:bg-slate-50/70">
+                    <td class="px-4 py-3 whitespace-nowrap">{{ sale.date }}</td>
+                    <td class="px-4 py-3">{{ sale.listId }}</td>
+                    <td class="px-4 py-3 font-mono text-xs">{{ sale.code }}</td>
+                    <td class="px-4 py-3 font-medium">{{ sale.product }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatNumber(sale.quantity, 2) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatNumber(sale.unitPrice, 2) }}</td>
+                    <td class="px-4 py-3 text-right font-semibold">{{ formatNumber(sale.totalCup, 2) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatNumber(sale.totalUsd, 2) }}</td>
+                    <td class="px-4 py-3">{{ sale.payment }}</td>
+                    <td class="px-4 py-3">{{ sale.user }}</td>
+                  </tr>
+                  <tr v-if="!salesReport.sales.length">
+                    <td colspan="10" class="px-4 py-8 text-center text-slate-500">No hay ventas para los filtros seleccionados.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <p class="text-right text-xs text-slate-500">Reporte generado desde las ventas y el catálogo de productos.</p>
+        </div>
+      </section>
+    </div>
+
     <VentaModal v-model="showModal" :listaVenta="selectedLista" />
     <div v-if="modalLoading" class="fixed inset-0 z-[11000] bg-black bg-opacity-50 flex items-center justify-center">
       <div class="bg-white rounded p-6 flex flex-col items-center gap-4">
@@ -250,6 +415,7 @@ import VentaModalSell from '@/components/VentaModalSell.vue';
 import VentaComprobante from '@/components/VentaComprobante.vue';
 import VentaFacturaModal from '@/components/VentaFacturaModal.vue';
 import { ref, onMounted, h, computed } from 'vue';
+import * as XLSX from 'xlsx';
 
 const config = useRuntimeConfig();
 
@@ -353,6 +519,12 @@ const showComprobante = ref(false);
 const comprobanteData = ref(null);
 const showFactura = ref(false);
 const facturaData = ref(null);
+const showSalesReport = ref(false);
+const isLoadingSalesReport = ref(false);
+const isGeneratingSalesPdf = ref(false);
+const salesReportExportError = ref('');
+const salesReport = ref(null);
+const salesReportContent = ref(null);
 
 const errorBanner = ref(null);
 // Confirmación de eliminación
@@ -632,6 +804,18 @@ const isInvitado = computed(() => {
     const rawRole = usuario && (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) ? (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) : null;
     if (!rawRole) return false;
     return String(rawRole).trim().toLowerCase() === 'invitado';
+  } catch (e) {
+    return false;
+  }
+});
+
+const isAdministrador = computed(() => {
+  try {
+    const usuarioStr = localStorage.getItem('usuario');
+    if (!usuarioStr) return false;
+    const usuario = JSON.parse(usuarioStr);
+    const rawRole = usuario && (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) ? (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) : null;
+    return String(rawRole || '').trim().toLowerCase() === 'administrador';
   } catch (e) {
     return false;
   }
@@ -1046,6 +1230,335 @@ async function confirmDeleteVenta() {
   } finally {
     isLoading.value = false;
     ventaAEliminar.value = null;
+  }
+}
+
+async function fetchReportPages(endpoint, body, token, resourceName) {
+  const pageSize = 200;
+  const records = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const response = await fetch(`${config.public.backendHost}/${endpoint}/${page}/${pageSize}`, {
+      method: 'POST',
+      headers: {
+        Authorization: token,
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+
+    if (response.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setTimeout(() => navigateTo('/'), 2000);
+      throw new Error('La sesión expiró. Inicia sesión nuevamente.');
+    }
+    if (response.status === 403) {
+      throw new Error(`No tienes permisos para consultar ${resourceName}.`);
+    }
+    if (!response.ok) {
+      const errorText = await response.text();
+      let errorMessage = errorText || `Error ${response.status}`;
+      try {
+        const errorData = JSON.parse(errorText);
+        errorMessage = errorData.error || errorData.message || errorMessage;
+      } catch (error) {
+        // Keep the response text for non-JSON API errors.
+      }
+      throw new Error(`No se pudieron cargar ${resourceName}: ${errorMessage}`);
+    }
+
+    const data = await response.json();
+    const pageRecords = Array.isArray(data.data) ? data.data : [];
+    records.push(...pageRecords);
+    const reportedPages = Number(data.pagination?.totalPages);
+    if (Number.isFinite(reportedPages) && reportedPages > 0) {
+      totalPages = reportedPages;
+    } else if (pageRecords.length === pageSize) {
+      totalPages = page + 1;
+    } else {
+      totalPages = page;
+    }
+    page += 1;
+  }
+
+  return records;
+}
+
+function getProductReportKey(id, code) {
+  if (id !== null && id !== undefined && id !== '') return `id:${id}`;
+  if (code) return `code:${code}`;
+  return '';
+}
+
+function buildSalesReportData(rawSales, catalogProducts, mode) {
+  const productsById = new Map();
+  const productsByCode = new Map();
+  const productSummaries = new Map();
+
+  catalogProducts.forEach((product) => {
+    const id = product.id_producto ?? product.id ?? '';
+    const code = product.codigo || '';
+    const key = getProductReportKey(id, code);
+    if (!key) return;
+    const summary = {
+      id,
+      code,
+      name: product.nombre || 'Producto sin nombre',
+      unit: product.unidadMedida || '',
+      stock: Number(product.cantidadExistencia) || 0,
+      salesCount: 0,
+      quantity: 0,
+      revenueCup: 0,
+      revenueUsd: 0,
+      inCatalog: true
+    };
+    productSummaries.set(key, summary);
+    if (id !== null && id !== undefined && id !== '') productsById.set(String(id), summary);
+    if (code) productsByCode.set(String(code).toLowerCase(), summary);
+  });
+
+  const individualSales = mode === 'normal'
+    ? rawSales.flatMap((list) => (
+        Array.isArray(list.ventas)
+          ? list.ventas.map((sale) => ({ ...sale, __parentList: list }))
+          : []
+      ))
+    : rawSales.map((sale) => ({ ...sale, __parentList: null }));
+
+  const sales = individualSales.map((sale, index) => {
+    const parentList = sale.__parentList || {};
+    const saleProduct = sale.producto || sale.productoServicio || {};
+    const productId = sale.id_producto ?? saleProduct.id_producto ?? '';
+    const productCode = saleProduct.codigo || sale.codigo_producto || sale.productoCodigo || '';
+    const product = (productId !== '' && productsById.get(String(productId))) ||
+      (productCode && productsByCode.get(String(productCode).toLowerCase())) ||
+      saleProduct;
+    const quantity = Number(sale.cantidad) || 0;
+    const unitPrice = Number(sale.precio_cobrado ?? sale.precioVenta ?? sale.precio_venta) || 0;
+    const totalCup = quantity * unitPrice;
+    const exchangeRate = Number(sale.cambioUSD_al_vender) || 0;
+    const totalUsd = exchangeRate > 0 ? totalCup / exchangeRate : 0;
+    const productKey = getProductReportKey(
+      product.id ?? product.id_producto ?? productId,
+      product.code || product.codigo || productCode
+    );
+
+    if (productKey) {
+      let summary = productSummaries.get(productKey);
+      if (!summary) {
+        summary = {
+          id: productId || product.id_producto || product.id || '',
+          code: productCode || product.codigo || product.code || '',
+          name: product.name || product.nombre || sale.productoNombre || 'Producto no encontrado en catálogo',
+          unit: product.unit || product.unidadMedida || '',
+          stock: null,
+          salesCount: 0,
+          quantity: 0,
+          revenueCup: 0,
+          revenueUsd: 0,
+          inCatalog: false
+        };
+        productSummaries.set(productKey, summary);
+      }
+      summary.salesCount += 1;
+      summary.quantity += quantity;
+      summary.revenueCup += totalCup;
+      summary.revenueUsd += totalUsd;
+    }
+
+    const dateTime = String(sale.fecha_hora || sale.createdAt || parentList.createdAt || '');
+    const date = dateTime ? dateTime.substring(0, 10) : '';
+    const time = dateTime.length >= 16 ? formatTime12(dateTime.substring(11, 19)) : '';
+    const listId = parentList.id_lista_venta || parentList.id_lista || sale.id_lista_venta || sale.id_lista || '';
+
+    return {
+      key: sale.id_venta || sale.id_factura_producto || `${listId}-${index}`,
+      id: sale.id_venta || sale.id_factura_producto || '',
+      listId,
+      date: time ? `${date} ${time}` : date,
+      productId: product.id ?? product.id_producto ?? productId,
+      code: product.code || product.codigo || productCode,
+      product: product.name || product.nombre || sale.productoNombre || sale.servicio?.nombre || 'Producto',
+      unit: product.unit || product.unidadMedida || '',
+      quantity,
+      unitPrice,
+      totalCup,
+      totalUsd,
+      payment: sale.forma_pago || parentList.forma_pago || '',
+      user: sale.usuario?.nombre_usuario || parentList.usuario?.nombre_usuario || sale.nombre_usuario || '',
+      note: sale.nota || parentList.nota || ''
+    };
+  });
+
+  const products = [...productSummaries.values()].sort((a, b) => (
+    b.salesCount - a.salesCount || a.name.localeCompare(b.name, 'es')
+  ));
+  const totals = sales.reduce((sum, sale) => ({
+    salesCount: sum.salesCount + 1,
+    quantity: sum.quantity + sale.quantity,
+    revenueCup: sum.revenueCup + sale.totalCup,
+    revenueUsd: sum.revenueUsd + sale.totalUsd
+  }), { salesCount: 0, quantity: 0, revenueCup: 0, revenueUsd: 0 });
+
+  return {
+    products,
+    sales,
+    totals: {
+      ...totals,
+      productsSold: products.filter((product) => product.salesCount > 0).length
+    }
+  };
+}
+
+function describeSalesReportFilters(reportFilters, mode) {
+  const labels = {
+    nombre_producto: 'Producto',
+    codigo_producto: 'Código',
+    nota: 'Nota',
+    fecha_hora_min: 'Desde',
+    fecha_hora_max: 'Hasta',
+    precio_cobrado_min: 'Precio mínimo',
+    precio_cobrado_max: 'Precio máximo'
+  };
+  const activeFilters = Object.entries(reportFilters)
+    .filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
+    .map(([key, value]) => `${labels[key] || key}: ${value}`);
+  return activeFilters.length
+    ? `Filtros aplicados · ${activeFilters.join(' · ')}`
+    : `Sin filtros adicionales · Vista ${mode === 'normal' ? 'normal' : 'detallada'}`;
+}
+
+async function generateSalesReport() {
+  if (!isAdministrador.value || isLoadingSalesReport.value) return;
+  isLoadingSalesReport.value = true;
+  errorBanner.value = null;
+  salesReportExportError.value = '';
+  try {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigateTo('/');
+      return;
+    }
+
+    const mode = viewMode.value;
+    const salesEndpoint = mode === 'normal' ? 'ListaVenta/filter' : 'Venta/filter';
+    const salesBody = buildBodyFromFilters(filters.value, mode);
+    const reportFilters = { ...salesBody };
+    const [rawSales, catalogProducts] = await Promise.all([
+      fetchReportPages(salesEndpoint, salesBody, token, 'las ventas'),
+      fetchReportPages('Producto/filterProductos', {}, token, 'el catálogo de productos')
+    ]);
+
+    const reportData = buildSalesReportData(rawSales, catalogProducts, mode);
+    salesReport.value = {
+      ...reportData,
+      viewMode: mode,
+      filters: reportFilters,
+      filterDescription: describeSalesReportFilters(reportFilters, mode),
+      generatedAt: new Date().toLocaleString('es-ES')
+    };
+    showSalesReport.value = true;
+  } catch (error) {
+    console.error('Error al generar el reporte de ventas:', error);
+    errorBanner.value = {
+      title: 'No se pudo generar el reporte',
+      description: error.message || 'Ocurrió un error al consultar las ventas y los productos.',
+      type: 'error'
+    };
+  } finally {
+    isLoadingSalesReport.value = false;
+  }
+}
+
+function downloadSalesReportExcel() {
+  if (!salesReport.value) return;
+  salesReportExportError.value = '';
+  try {
+    const report = salesReport.value;
+    const productRows = [
+      ['ID Producto', 'Código', 'Producto', 'Unidad', 'Número de ventas', 'Cantidad vendida', 'Ingresos CUP', 'Ingresos USD', 'Estado', 'Existencia actual'],
+      ...report.products.map((product) => [
+        product.id,
+        product.code,
+        product.name,
+        product.unit,
+        product.salesCount,
+        product.quantity,
+        product.revenueCup,
+        product.revenueUsd,
+        product.salesCount ? 'Vendido' : 'Sin ventas',
+        product.stock ?? ''
+      ])
+    ];
+    const saleRows = [
+      ['ID Venta', 'ID Lista', 'Fecha', 'ID Producto', 'Código', 'Producto', 'Unidad', 'Cantidad', 'Precio unitario CUP', 'Total CUP', 'Total USD', 'Forma de pago', 'Usuario', 'Nota'],
+      ...report.sales.map((sale) => [
+        sale.id,
+        sale.listId,
+        sale.date,
+        sale.productId,
+        sale.code,
+        sale.product,
+        sale.unit,
+        sale.quantity,
+        sale.unitPrice,
+        sale.totalCup,
+        sale.totalUsd,
+        sale.payment,
+        sale.user,
+        sale.note
+      ])
+    ];
+    const workbook = XLSX.utils.book_new();
+    const summarySheet = XLSX.utils.aoa_to_sheet(productRows);
+    summarySheet['!cols'] = [
+      { wch: 13 }, { wch: 16 }, { wch: 32 }, { wch: 16 }, { wch: 18 },
+      { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 18 }
+    ];
+    const salesSheet = XLSX.utils.aoa_to_sheet(saleRows);
+    salesSheet['!cols'] = [
+      { wch: 13 }, { wch: 13 }, { wch: 21 }, { wch: 13 }, { wch: 16 },
+      { wch: 32 }, { wch: 16 }, { wch: 13 }, { wch: 20 }, { wch: 18 },
+      { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 32 }
+    ];
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Resumen productos');
+    XLSX.utils.book_append_sheet(workbook, salesSheet, 'Ventas individuales');
+    const date = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(workbook, `reporte_ventas_${date}.xlsx`);
+  } catch (error) {
+    console.error('Error al exportar el reporte de ventas a Excel:', error);
+    salesReportExportError.value = error.message || 'No se pudo generar el archivo Excel.';
+  }
+}
+
+async function downloadSalesReportPdf() {
+  if (!salesReport.value || !salesReportContent.value || isGeneratingSalesPdf.value) return;
+  isGeneratingSalesPdf.value = true;
+  salesReportExportError.value = '';
+  try {
+    const pdfModule = await import('html2pdf.js');
+    const html2pdf = pdfModule.default || pdfModule;
+    const date = new Date().toISOString().slice(0, 10);
+    await html2pdf()
+      .set({
+        margin: [8, 8, 10, 8],
+        filename: `reporte_ventas_${date}.pdf`,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.report-row'] }
+      })
+      .from(salesReportContent.value)
+      .save();
+  } catch (error) {
+    console.error('Error al generar el reporte PDF:', error);
+    salesReportExportError.value = error.message || 'No se pudo generar el archivo PDF.';
+  } finally {
+    isGeneratingSalesPdf.value = false;
   }
 }
 
