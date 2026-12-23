@@ -9,6 +9,7 @@ export default defineNuxtConfig({
   ],
   // SEO and runtime configuration
   runtimeConfig: {
+    iaToken: process.env.NUXT_PUBLIC_IA_TOKEN || '',
     eltoqueApiToken: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmcmVzaCI6ZmFsc2UsImlhdCI6MTc3MDczMDQ4NCwianRpIjoiMDM3YmVmYWEtNTc0OS00MjliLWExMDctNTI3ODI4NzZiY2M1IiwidHlwZSI6ImFjY2VzcyIsInN1YiI6IjY5ODAxYjgwYzFkYjdhMjU4OWQxN2YzZiIsIm5iZiI6MTc3MDczMDQ4NCwiZXhwIjoxODAyMjY2NDg0fQ.b0YJPqe4_NCYwVE-5w-cJfmDMoQ2Kx2vTb8WOmI9khs",
     public: {
       backendHost: process.env.NUXT_PUBLIC_BACKEND_HOST,

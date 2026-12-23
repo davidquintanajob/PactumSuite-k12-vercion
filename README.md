@@ -68,9 +68,10 @@ Antes de comenzar, asegúrate de tener instalado:
    
    Crea un archivo `.env` en la raíz del proyecto:
    ```env
-   # Configuración del backend
-   BACKEND_HOST=http://localhost:4000
+   NUXT_PUBLIC_BACKEND_HOST=http://localhost:4000
+   NUXT_PUBLIC_IA_TOKEN=tu_token_de_ia
    ```
+   El token de IA se utiliza únicamente desde el servidor de Nuxt para invocar el servicio de generación de plantillas; no se envía directamente desde el navegador.
 
 4. **Verificar configuración**
    
@@ -79,7 +80,7 @@ Antes de comenzar, asegúrate de tener instalado:
    export default defineNuxtConfig({
      runtimeConfig: {
        public: {
-         backendHost: process.env.BACKEND_HOST || 'http://localhost:4000'
+         backendHost: process.env.NUXT_PUBLIC_BACKEND_HOST || 'http://localhost:4000'
        }
      }
    })
@@ -163,7 +164,8 @@ pnpm preview
 
 2. **Configurar variables de entorno**
    - En el dashboard de Vercel, ve a Settings > Environment Variables
-   - Agrega `BACKEND_HOST` con la URL de tu backend en producción
+   - Agrega `NUXT_PUBLIC_BACKEND_HOST` con la URL de tu backend en producción
+   - Agrega `NUXT_PUBLIC_IA_TOKEN` con el token del servicio de IA
 
 3. **Desplegar**
    - Cada push a la rama principal desplegará automáticamente

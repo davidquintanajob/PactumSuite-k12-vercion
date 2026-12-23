@@ -155,7 +155,12 @@
 
     <!-- Modal de Entidad -->
     <EntidadModal v-model="showModal" :entidad="selectedEntidad" :is-editing="isEditing" :is-viewing="isViewing"
-      @submit="handleEntidadSubmit" />
+      :is-submitting="savingEntidad" @submit="handleEntidadSubmit" />
+    <FacturaTemplateModal
+      v-model="showInvoiceTemplateModal"
+      :entidad="selectedEntidad"
+      @updated="handleEntityReferencesUpdated"
+    />
     </div>
   </template>
   
@@ -166,6 +171,7 @@ import { ref, computed, h, onMounted } from 'vue';
   import Navbar from "@/components/Navbar.vue";
   import DataTable from "@/components/DataTable.vue";
 import EntidadModal from "@/components/EntidadModal.vue";
+  import FacturaTemplateModal from "@/components/FacturaTemplateModal.vue";
 import MessageBanner from '@/components/MessageBanner.vue';
 import ConfirmBanner from '@/components/ConfirmBanner.vue';
 import * as XLSX from 'xlsx';
@@ -187,6 +193,8 @@ const showModal = ref(false);
 const selectedEntidad = ref({});
 const isEditing = ref(false);
 const isViewing = ref(false);
+const savingEntidad = ref(false);
+const showInvoiceTemplateModal = ref(false);
 
 // Obtener la configuración
 const config = useRuntimeConfig();
@@ -339,6 +347,32 @@ const entidadesActions = [
       }
     },
     {
+      name: 'Generar factura HTML',
+      icon: {
+        render() {
+          return h('svg', {
+            xmlns: 'http://www.w3.org/2000/svg',
+            class: 'h-5 w-5',
+            fill: 'none',
+            viewBox: '0 0 24 24',
+            stroke: 'currentColor'
+          }, [
+            h('path', {
+              'stroke-linecap': 'round',
+              'stroke-linejoin': 'round',
+              'stroke-width': '2',
+              d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5l5 5v11a2 2 0 01-2 2zM12 3v5h5'
+            })
+          ])
+        }
+      },
+      buttonClass: 'px-3 py-1 bg-indigo-600 text-white rounded-md hover:bg-indigo-700',
+      handler: (item) => {
+        selectedEntidad.value = item;
+        showInvoiceTemplateModal.value = true;
+      }
+    },
+    {
       name: 'Eliminar',
       icon: {
         render() {
@@ -379,11 +413,26 @@ const handleSearch = async () => {
 
 // Función para manejar el envío del formulario del modal
 const handleEntidadSubmit = async (formData) => {
+  if (savingEntidad.value) return;
+  savingEntidad.value = true;
   try {
     const token = localStorage.getItem('token');
     const url = isEditing.value
       ? `${config.public.backendHost}/entidad/UpdateEntidad/${selectedEntidad.value.id_entidad}`
       : `${config.public.backendHost}/entidad/CreateEntidad`;
+    const payload = {
+      nombre: formData.nombre,
+      direccion: formData.direccion,
+      telefono: formData.telefono,
+      email: formData.email,
+      consecutivo: formData.consecutivo,
+      organismo: formData.organismo,
+      cuenta_bancaria: formData.cuenta_bancaria,
+      tipo_entidad: formData.tipo_entidad,
+      codigo_reo: formData.codigo_reo,
+      codigo_nit: formData.codigo_nit,
+      facturas_auxiliares: formData.facturas_auxiliares
+    };
 
     const response = await fetch(url, {
       method: isEditing.value ? 'PUT' : 'POST',
@@ -392,7 +441,7 @@ const handleEntidadSubmit = async (formData) => {
         'Authorization': token,
         'Accept': 'application/json'
       },
-      body: JSON.stringify(formData)
+      body: JSON.stringify(payload)
     });
     
     // Si la respuesta es 401, redirigir a la página principal
@@ -418,48 +467,84 @@ const handleEntidadSubmit = async (formData) => {
       return;
     }
 
-    // Si la respuesta es 400 o 500, mostrar los errores de validación
-    if (response.status === 400 || response.status === 500) {
-      const errorData = await response.json();
-      if (errorData.error) {
-        errorBanner.value = {
-          title: `Errores de validación: ${response.status}`,
-          description: errorData.error,
-          type: 'error'
-        };
-      } else {
-        errorBanner.value = {
-          title: `Error: ${response.status}`,
-          description: JSON.stringify(errorData),
-          type: 'error'
-        };
+    if (!response.ok) {
+      let errorData = {};
+      try {
+        errorData = await response.json();
+      } catch (error) {
+        console.error('No se pudo leer el error devuelto por la API:', error);
       }
+      const errorDescription = errorData.error || errorData.message ||
+        (Object.keys(errorData).length ? JSON.stringify(errorData) : 'Ocurrió un error al guardar la entidad.');
+      errorBanner.value = {
+        title: `Error al guardar la entidad: ${response.status}`,
+        description: errorDescription,
+        type: 'error'
+      };
       return;
     }
 
-    if (response.ok) {
-      if (isEditing.value) {
-        errorBanner.value = {
-          title: `Entidad Actualizada: ${response.status}`,
-          description: `La entidad ${formData.nombre} se actualizó con éxito`,
-          type: 'success'
-        };
-      } else {
-        errorBanner.value = {
-          title: `Entidad Creada: ${response.status}`,
-          description: `La entidad ${formData.nombre} se creo con éxito`,
-          type: 'success'
-        };
-      }
-      // Recargar los datos después de crear/editar
-      await fetchItems(currentPage.value, itemsPorPage.value);
-    } else {
-      console.error('Error al guardar la entidad');
+    let responseData = {};
+    try {
+      responseData = await response.json();
+    } catch (error) {
+      console.error('No se pudo leer la entidad devuelta por la API:', error);
     }
+    const responseEntity = responseData?.data?.entidad || responseData?.entidad || responseData?.data || responseData || {};
+    const wasEditing = isEditing.value;
+
+    errorBanner.value = {
+      title: wasEditing ? 'Entidad actualizada' : 'Entidad creada',
+      description: `La entidad ${formData.nombre} se guardó con éxito.`,
+      type: 'success'
+    };
+    showModal.value = false;
+    if (!wasEditing) {
+      const savedId = responseEntity.id_entidad || responseEntity.id;
+      selectedEntidad.value = {
+        ...payload,
+        ...(responseEntity && typeof responseEntity === 'object' && !Array.isArray(responseEntity) ? responseEntity : {}),
+        id_entidad: savedId || responseEntity?.data?.id_entidad,
+        facturas_auxiliares: responseEntity?.facturas_auxiliares ||
+          responseEntity?.data?.facturas_auxiliares ||
+          payload.facturas_auxiliares
+      };
+      showInvoiceTemplateModal.value = true;
+    }
+    await fetchItems(
+      currentPage.value,
+      itemsPorPage.value,
+      nombre.value,
+      direccion.value,
+      telefono.value,
+      cuenta_bancaria.value,
+      tipo_entidad.value,
+      codigo_reo.value,
+      codigo_nit.value,
+      organismo.value,
+      consecutivo.value
+    );
   } catch (error) {
-    console.error('Error:', error);
+    console.error('Error al guardar la entidad:', error);
+    errorBanner.value = {
+      title: 'Error al guardar la entidad',
+      description: error.message || 'No se pudo completar la solicitud.',
+      type: 'error'
+    };
+  } finally {
+    savingEntidad.value = false;
   }
 };
+
+function handleEntityReferencesUpdated(updatedEntity) {
+  selectedEntidad.value = { ...selectedEntidad.value, ...updatedEntity };
+  const entityIndex = itemsData.value.findIndex((item) => (
+    String(item.id_entidad) === String(updatedEntity.id_entidad)
+  ));
+  if (entityIndex !== -1) {
+    itemsData.value[entityIndex] = { ...itemsData.value[entityIndex], ...updatedEntity };
+  }
+}
 
 const nuevaEntidad = () => {
   selectedEntidad.value = {};

@@ -9,11 +9,11 @@
     </div>
     <div v-if="showConfirmBanner" class="fixed top-24 left-1/2 transform -translate-x-1/2 z-[10000] w-full max-w-md px-4 pointer-events-auto">
       <ConfirmBanner
-        :title="'¿Estás seguro que deseas eliminar esta entrada?'"
-        :description="'Esta acción no se puede deshacer.'"
+        :title="'¿Eliminar esta lista completa de entradas?'"
+        :description="'Se eliminarán todas las entradas agrupadas en esta lista. Esta acción no se puede deshacer.'"
         :icon="deleteIcon"
         type="warning"
-        @confirm="confirmDeleteEntrada"
+        @confirm="confirmDeleteEntradaLista"
         @close="showConfirmBanner = false"
       />
     </div>
@@ -107,7 +107,7 @@
         </div>
       </div>
     </div>
-    <!-- Tabla de entradas -->
+    <!-- Listas agrupadas de entradas -->
     <div class="w-[95%] mx-auto px-4 py-4">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-2xl font-bold">Entradas</h2>
@@ -119,19 +119,155 @@
           Nueva Entrada
         </button>
       </div>
-      <DataTable :columns="visibleEntradasColumns" :items="itemsData" :actions="isInvitado ? [] : entradasActions" :total-items="totalItems"
-        :items-per-page="itemsPorPage" :current-page="currentPage" :is-loading="isLoading"
-        @page-change="handlePageChange" @row-click="handleRowClick" />
+      <p v-if="isLoading" class="rounded-lg bg-white p-6 text-center text-gray-600 shadow">Cargando listas de entradas...</p>
+      <p v-else-if="!itemsData.length" class="rounded-lg bg-white p-6 text-center text-gray-600 shadow">No hay listas de entradas para mostrar.</p>
+      <div v-else class="space-y-5">
+        <article
+          v-for="entradaLista in itemsData"
+          :key="entradaLista.id_entrada_lista"
+          class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm"
+        >
+          <header class="flex flex-col gap-4 border-b border-gray-200 bg-gray-50 p-4 md:flex-row md:items-start md:justify-between">
+            <div class="space-y-1">
+              <h3 class="text-lg font-semibold text-gray-900">
+                EntradaLista #{{ entradaLista.id_entrada_lista }}
+              </h3>
+              <p class="text-sm text-gray-700">
+                <span class="font-medium">Entidad:</span>
+                {{ entradaLista.entidad?.nombre || 'Sin entidad asociada' }}
+              </p>
+              <p class="text-sm text-gray-700">
+                <span class="font-medium">Nota:</span>
+                {{ entradaLista.nota || 'Sin nota' }}
+              </p>
+              <p class="text-xs text-gray-500">
+                Creada: {{ entradaLista.createdAt ? new Date(entradaLista.createdAt).toLocaleString('es-ES') : 'N/A' }}
+              </p>
+            </div>
+            <div v-if="!isInvitado" class="flex shrink-0 flex-wrap gap-2">
+              <button
+                type="button"
+                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50"
+                :disabled="isGeneratingEntryInvoice || !getRelatedEntityId(entradaLista)"
+                :title="getRelatedEntityId(entradaLista) ? 'Generar factura con todas las entradas de la lista' : 'La lista no tiene una entidad asociada'"
+                @click="generateEntryInvoice(entradaLista)"
+              >
+                {{ isGeneratingEntryInvoice ? 'Generando factura...' : 'Generar factura' }}
+              </button>
+              <button
+                type="button"
+                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                title="Eliminar la lista completa"
+                @click="eliminarEntradaLista(entradaLista)"
+              >
+                Eliminar lista completa
+              </button>
+            </div>
+          </header>
+
+          <div class="overflow-x-auto p-4">
+            <table class="min-w-full divide-y divide-gray-200 text-sm">
+              <thead>
+                <tr class="text-left text-xs uppercase tracking-wide text-gray-500">
+                  <th class="px-3 py-2">Producto</th>
+                  <th class="px-3 py-2">Código</th>
+                  <th class="px-3 py-2">Unidad</th>
+                  <th class="px-3 py-2 text-right">Cantidad</th>
+                  <th class="px-3 py-2 text-right">Costo CUP</th>
+                  <th class="px-3 py-2 text-right">Costo USD</th>
+                  <th class="px-3 py-2 text-right">Total CUP</th>
+                  <th class="px-3 py-2">Fecha</th>
+                  <th v-if="!isInvitado" class="px-3 py-2 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100">
+                <tr v-for="entrada in entradaLista.entradas || []" :key="entrada.id_entrada" class="text-gray-700">
+                  <td class="px-3 py-3 font-medium text-gray-900">{{ entrada.producto?.nombre || 'Producto' }}</td>
+                  <td class="px-3 py-3">{{ entrada.producto?.codigo || '' }}</td>
+                  <td class="px-3 py-3">{{ entrada.producto?.unidadMedida || '' }}</td>
+                  <td class="px-3 py-3 text-right">{{ entrada.cantidadEntrada }}</td>
+                  <td class="px-3 py-3 text-right">{{ formatEntryCost(entrada.costo ?? entrada.producto?.costo) }}</td>
+                  <td class="px-3 py-3 text-right">{{ formatEntryCost(entrada.costo_usd ?? entrada.producto?.costo_usd) }}</td>
+                  <td class="px-3 py-3 text-right font-medium">{{ formatEntryCost(Number(entrada.cantidadEntrada || 0) * Number(entrada.costo ?? entrada.producto?.costo ?? 0)) }}</td>
+                  <td class="px-3 py-3">{{ entrada.fecha ? entrada.fecha.substring(0, 10) : '' }}</td>
+                  <td v-if="!isInvitado" class="px-3 py-3">
+                    <div class="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-medium text-indigo-700 hover:bg-indigo-100"
+                        @click="abrirModalEntrada(entrada)"
+                      >
+                        Ver
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="!entradaLista.entradas?.length">
+                  <td :colspan="isInvitado ? 8 : 9" class="px-3 py-5 text-center text-gray-500">
+                    Esta lista no contiene entradas.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <div v-if="totalPages > 1" class="mt-5 flex items-center justify-between rounded-lg bg-white p-3 shadow-sm">
+        <p class="text-sm text-gray-600">Página {{ currentPage }} de {{ totalPages }} · {{ totalItems }} listas</p>
+        <div class="flex gap-2">
+          <button
+            type="button"
+            class="rounded border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="currentPage <= 1 || isLoading"
+            @click="handlePageChange(currentPage - 1)"
+          >
+            Anterior
+          </button>
+          <button
+            type="button"
+            class="rounded border px-3 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="currentPage >= totalPages || isLoading"
+            @click="handlePageChange(currentPage + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
     </div>
     <!-- Modal de Entrada -->
     <EntradaModal
       v-model="showModal"
       :entrada="selectedEntrada"
-      :is-editing="isEditing"
       :is-viewing="isViewing"
       :submitHandler="createEntrada"
       @success="onEntradaSuccess"
     />
+    <div v-if="invoicePreviewHtml" class="fixed inset-0 z-[10001] flex items-center justify-center bg-black/60 p-4">
+      <section class="flex max-h-[95vh] w-full max-w-6xl flex-col rounded-lg bg-white p-5 shadow-xl">
+        <header class="mb-4 flex items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-semibold">Factura de entrada</h2>
+            <p class="text-sm text-gray-600">{{ invoicePreviewTitle }}</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" @click="downloadEntryInvoice" class="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">
+              Descargar HTML
+            </button>
+            <button type="button" @click="invoicePreviewHtml = ''" class="rounded bg-gray-200 px-4 py-2 hover:bg-gray-300">
+              Cerrar
+            </button>
+          </div>
+        </header>
+        <iframe
+          :srcdoc="invoicePreviewHtml"
+          title="Vista previa de la factura de entrada"
+          sandbox=""
+          referrerpolicy="no-referrer"
+          class="h-[75vh] w-full rounded border bg-white"
+        />
+      </section>
+    </div>
   </div>
 </template>
 
@@ -139,7 +275,6 @@
 import { ref, h, onMounted, computed } from 'vue';
 import Navbar from "@/components/Navbar.vue";
 import SeoMeta from '@/components/SeoMeta.vue';
-import DataTable from "@/components/DataTable.vue";
 import MessageBanner from '@/components/MessageBanner.vue';
 import SelectSearch from '@/components/SelectSearch.vue';
 import SelectSearchAPI from '@/components/SelectSearchAPI.vue';
@@ -165,80 +300,19 @@ const contratos = ref([]);
 const showModal = ref(false);
 const selectedEntrada = ref({});
 const isViewing = ref(false);
-const isEditing = ref(false);
+const invoicePreviewHtml = ref('');
+const invoicePreviewTitle = ref('');
+const invoicePreviewFileName = ref('');
+const isGeneratingEntryInvoice = ref(false);
 
 // Variables para confirmación de eliminación
 const showConfirmBanner = ref(false);
-const entradaAEliminar = ref(null);
-
-// Columnas de la tabla
-const entradasColumns = [
-  { key: 'producto.nombre', label: 'Producto' },
-  { key: 'producto.codigo', label: 'Código' },
-  { key: 'producto.unidadMedida', label: 'Unidad' },
-  { key: 'cantidadEntrada', label: 'Cantidad' },
-  {
-    key: 'costo',
-    label: 'Costo Unitario',
-    cellRenderer: (value, item) => {
-      const val = (item.costo != null) ? item.costo : (item.producto?.costo != null ? item.producto.costo : null);
-      if (val == null || val === '') return '';
-      const num = parseFloat(val);
-      if (isNaN(num)) return val;
-      return `<span class="px-2 py-1 rounded text-sm">${num.toFixed(5)}</span>`;
-    }
-  },
-  {
-    key: 'costo_usd',
-    label: 'Costo USD',
-    cellRenderer: (value, item) => {
-      const val = (item.costo_usd != null) ? item.costo_usd : (item.producto?.costo_usd != null ? item.producto.costo_usd : null);
-      if (val == null || val === '') return '';
-      const num = parseFloat(val);
-      if (isNaN(num)) return val;
-      return `<span class="px-2 py-1 rounded text-sm">${num.toFixed(5)}</span>`;
-    }
-  },
-  {
-    key: 'total',
-    label: 'Total',
-    cellRenderer: (value, item) => {
-      const cantidad = parseFloat(item.cantidadEntrada || 0);
-      const costo = parseFloat(item.costo != null ? item.costo : (item.producto?.costo || 0));
-      const total = cantidad * costo;
-      return `<span class="px-2 py-1 rounded text-sm font-semibold">${total.toFixed(5)}</span>`;
-    }
-  },
-  {
-    key: 'total_usd',
-    label: 'Total USD',
-    cellRenderer: (value, item) => {
-      const cantidad = parseFloat(item.cantidadEntrada || 0);
-      const cu = parseFloat(item.costo_usd != null ? item.costo_usd : (item.producto?.costo_usd || 0));
-      const total = cantidad * cu;
-      if (isNaN(total)) return '';
-      return `<span class="px-2 py-1 rounded text-sm font-semibold">${total.toFixed(5)}</span>`;
-    }
-  },
-  {
-    key: 'fecha',
-    label: 'Fecha',
-    cellRenderer: (value) => {
-      if (!value) return '';
-      const fechaFormateada = value.substring(0, 10);
-      return `<span class="px-2 py-1 rounded text-sm">${fechaFormateada}</span>`;
-    }
-  }
-];
-
-// Computed columnas visibles (mostrar todas, incluidas columnas USD)
-const visibleEntradasColumns = computed(() => {
-  return entradasColumns;
-});
+const entradaListaAEliminar = ref(null);
 
 // Paginación y datos
 const currentPage = ref(1);
 const totalItems = ref(0);
+const totalPages = ref(1);
 const isLoading = ref(false);
 const itemsPorPage = ref(20);
 const itemsData = ref([]);
@@ -272,28 +346,27 @@ const deleteIcon = {
 };
 
 const entradasActions = [
-  
   {
-    name: 'Editar',
+    name: 'Generar factura',
     icon: {
       render() {
         return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-5 w-5', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
-          h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z' })
+          h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' })
         ]);
       }
     },
-    handler: (item) => abrirModalEntrada(item, 'editar'),
+    handler: generateEntryInvoice,
     iconOnly: false,
-    buttonClass: 'px-3 py-1 bg-accent text-neutral rounded-md hover:bg-accent/90',
-    visible: (item) => (!item.id_contrato && !item.id_factura) || (item.id_contrato === '' && item.id_factura === '')
+    buttonClass: 'px-3 py-1 bg-indigo-600 text-white rounded-md hover:bg-indigo-700',
+    visible: (item) => Boolean(getRelatedEntityId(item))
   },
   {
     name: 'Eliminar',
     icon: deleteIcon,
-    handler: (item) => eliminarEntrada(item),
+    handler: eliminarEntradaLista,
     iconOnly: false,
     buttonClass: 'px-3 py-1 bg-danger text-neutral rounded-md hover:bg-danger/90',
-    visible: (item) => (!item.id_contrato && !item.id_factura) || (item.id_contrato === '' && item.id_factura === '')
+    visible: () => true
   }
 ];
 
@@ -360,9 +433,7 @@ async function fetchEntradas(page = 1) {
         max: costo_max.value || 0
       };
     }
-    console.log(body);
-    
-    const res = await fetch(`${config.public.backendHost}/entrada/filterEntradas/${page}/${itemsPorPage.value}`, {
+    const res = await fetch(`${config.public.backendHost}/EntradaLista/filter/${page}/${itemsPorPage.value}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -395,8 +466,9 @@ async function fetchEntradas(page = 1) {
     }
 
     const data = await res.json();
-    itemsData.value = data.data || [];
+    itemsData.value = Array.isArray(data.data) ? data.data : [];
     totalItems.value = data.pagination?.total || 0;
+    totalPages.value = data.pagination?.totalPages || 1;
     currentPage.value = data.pagination?.currentPage || 1;
   } catch (err) {
     errorBanner.value = { title: 'Error', description: 'No se pudieron cargar las entradas', type: 'error' };
@@ -405,58 +477,62 @@ async function fetchEntradas(page = 1) {
   }
 }
 
-// Funciones del modal
-function abrirModalEntrada(item, modo) {
-  // Verificar si la entrada fue creada por una factura o contrato y se intenta editar
-  if ((item.id_factura || item.id_contrato) && modo !== 'ver') {
-    errorBanner.value = {
-      title: 'Entrada no editable',
-      description: 'Esta entrada fue creada por una factura de un proveedor, solo es editable desde la factura misma',
-      type: 'warning'
-    };
-    return;
-  }
-  
-  selectedEntrada.value = { ...item };
-  isViewing.value = modo === 'ver';
-  isEditing.value = modo === 'editar';
-  showModal.value = true;
+function flattenEntradaLists(entradaLists) {
+  if (!Array.isArray(entradaLists)) return [];
+  return entradaLists.flatMap((entradaLista) => {
+    if (!Array.isArray(entradaLista?.entradas)) return [entradaLista];
+    return entradaLista.entradas.map((entrada) => ({
+      ...entrada,
+      nota: entrada.nota || entradaLista.nota || '',
+      id_entidad: entradaLista.id_entidad ?? entrada.id_entidad ?? null,
+      entidad: entradaLista.entidad || entrada.entidad || null,
+      id_entrada_lista: entradaLista.id_entrada_lista ?? entrada.id_entrada_lista ?? null,
+      entradaLista: {
+        id_entrada_lista: entradaLista.id_entrada_lista,
+        id_entidad: entradaLista.id_entidad,
+        nota: entradaLista.nota,
+        createdAt: entradaLista.createdAt,
+        updatedAt: entradaLista.updatedAt,
+        entidad: entradaLista.entidad
+      }
+    }));
+  });
 }
 
-// Abrir modal al hacer click en la fila
-function handleRowClick(item) {
-  abrirModalEntrada(item, 'ver');
+function formatEntryCost(value) {
+  const cost = Number(value);
+  return Number.isFinite(cost) ? cost.toFixed(5) : '0.00000';
+}
+
+function formatInvoiceAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
+}
+
+// Funciones del modal
+function abrirModalEntrada(item) {
+  selectedEntrada.value = { ...item };
+  isViewing.value = true;
+  showModal.value = true;
 }
 
 function nuevaEntrada() {
   selectedEntrada.value = null;
   isViewing.value = false;
-  isEditing.value = false;
   showModal.value = true;
 }
 
-function eliminarEntrada(item) {
-  // Verificar si la entrada fue creada por una factura o contrato
-  if (item.id_factura || item.id_contrato) {
-    errorBanner.value = {
-      title: 'Entrada no eliminable',
-      description: 'Esta entrada fue creada por una factura de un proveedor, solo es eliminable desde la factura misma',
-      type: 'warning'
-    };
-    return;
-  }
-
-  // Mostrar banner de confirmación
-  entradaAEliminar.value = item;
+function eliminarEntradaLista(entradaLista) {
+  entradaListaAEliminar.value = entradaLista;
   showConfirmBanner.value = true;
 }
 
-async function confirmDeleteEntrada() {
-  if (!entradaAEliminar.value) return;
+async function confirmDeleteEntradaLista() {
+  if (!entradaListaAEliminar.value?.id_entrada_lista) return;
   
   try {
     const token = localStorage.getItem('token');
-    const res = await fetch(`${config.public.backendHost}/Entrada/deleteEntrada/${entradaAEliminar.value.id_entrada}`, {
+    const res = await fetch(`${config.public.backendHost}/EntradaLista/deleteEntradaLista/${entradaListaAEliminar.value.id_entrada_lista}`, {
       method: 'DELETE',
       headers: { 'Authorization': token, 'Accept': 'application/json' }
     });
@@ -485,75 +561,26 @@ async function confirmDeleteEntrada() {
     
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      const msg = Array.isArray(err.errors) ? err.errors.join('\n') : (err.error || 'No se pudo eliminar la entrada');
+      const msg = Array.isArray(err.errors) ? err.errors.join('\n') : (err.error || 'No se pudo eliminar la lista de entradas');
       errorBanner.value = { title: 'Error', description: msg, type: 'error' };
       return;
     }
     
-    errorBanner.value = { title: 'Entrada eliminada', description: 'Se eliminó correctamente', type: 'success' };
+    errorBanner.value = { title: 'Lista eliminada', description: 'La lista y sus entradas se eliminaron correctamente.', type: 'success' };
     await fetchEntradas(currentPage.value);
   } catch (e) {
-    errorBanner.value = { title: 'Error', description: 'Ocurrió un error al eliminar', type: 'error' };
+    errorBanner.value = { title: 'Error', description: 'Ocurrió un error al eliminar la lista de entradas.', type: 'error' };
   } finally {
     showConfirmBanner.value = false;
-    entradaAEliminar.value = null;
+    entradaListaAEliminar.value = null;
   }
 }
 
-async function handleEntradaSubmit(payload) {
-  try {
-    const token = localStorage.getItem('token');
-    const url = isEditing.value && selectedEntrada.value?.id_entrada
-      ? `${config.public.backendHost}/Entrada/updateEntrada/${selectedEntrada.value.id_entrada}`
-      : `${config.public.backendHost}/Entrada/createEntrada`;
-    const method = isEditing.value ? 'PUT' : 'POST';
-    const res = await fetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json', 'Authorization': token, 'Accept': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    // Intentar parsear cuerpo de respuesta (si existe) para mostrar errores detallados
-    let responseData = null;
-    try { responseData = await res.json(); } catch (e) { responseData = null; }
-
-    if (!res.ok) {
-      let errorMessage = 'Error desconocido';
-      if (responseData && responseData.errors && Array.isArray(responseData.errors)) {
-        errorMessage = responseData.errors.join('\n• ');
-      } else if (responseData && typeof responseData.error === 'string') {
-        errorMessage = responseData.error;
-      } else if (responseData && (responseData.message || responseData.description)) {
-        errorMessage = responseData.message || responseData.description;
-      } else if (responseData) {
-        errorMessage = JSON.stringify(responseData);
-      }
-      errorBanner.value = { title: `Error ${res.status}`, description: errorMessage, type: 'error' };
-      return;
-    }
-    errorBanner.value = { title: isEditing.value ? 'Entrada actualizada' : 'Entrada creada', description: 'Operación exitosa', type: 'success' };
-    showModal.value = false;
-    selectedEntrada.value = {};
-    isEditing.value = false;
-    isViewing.value = false;
-    await fetchEntradas(currentPage.value);
-  } catch (e) {
-    errorBanner.value = { title: 'Error', description: 'Ocurrió un error al guardar', type: 'error' };
-  }
-}
-
-// Nueva implementación para que el modal pueda crear/actualizar la entrada
 async function createEntrada(payload) {
   try {
     const token = localStorage.getItem('token');
-    const url = isEditing.value && selectedEntrada.value?.id_entrada
-      ? `${config.public.backendHost}/Entrada/updateEntrada/${selectedEntrada.value.id_entrada}`
-      : `${config.public.backendHost}/Entrada/createEntrada`;
-    const method = isEditing.value ? 'PUT' : 'POST';
-    
-    console.log('createEntrada - Enviando payload:', payload);
-    
-    const res = await fetch(url, {
-      method,
+    const res = await fetch(`${config.public.backendHost}/EntradaLista/createEntradaLista`, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': token, 'Accept': 'application/json' },
       body: JSON.stringify(payload)
     });
@@ -589,40 +616,312 @@ async function createEntrada(payload) {
       throw new Error(errorMessage);
     }
 
-    // Extraer el objeto creado correctamente
-    let created = null;
-    if (responseData) {
-      // Si ya parseamos la respuesta, usarla
-      created = responseData && responseData.data ? responseData.data : responseData;
-    } else {
-      // Si no, parsear nuevamente
-      try {
-        const data = await res.json();
-        created = data && data.data ? data.data : data;
-      } catch (e) {
-        created = null;
-      }
-    }
-    
-    console.log('createEntrada - Response data:', responseData);
-    console.log('createEntrada - Created object:', created);
-    
-    // IMPORTANTE: Asegurar que el objeto creado tenga SIEMPRE el id_producto del payload
-    // porque es crítico para la confirmación del costo promedio ponderado
-    if (created && !created.id_producto && payload.id_producto) {
-      console.log('Agregando id_producto al objeto creado:', payload.id_producto);
-      created.id_producto = payload.id_producto;
-    }
-    
-    if (!created || !created.id_producto) {
-      console.warn('ADVERTENCIA: El objeto creado no tiene id_producto. created:', created, 'payload:', payload);
-    }
-    
-    return created;
+    const created = responseData?.data ?? responseData;
+    return created || payload;
   } catch (e) {
     console.error('Error en createEntrada:', e);
     throw e;
   }
+}
+
+function getRelatedEntity(entry) {
+  return entry.entidad ||
+    entry.contrato?.entidad ||
+    entry.factura?.contrato?.entidad ||
+    entry.factura?.entidad ||
+    entry.entradaLista?.entidad ||
+    entry.entrada_lista?.entidad ||
+    entry.listaEntrada?.entidad ||
+    entry.lista_entrada?.entidad ||
+    entry.lista?.entidad ||
+    null;
+}
+
+function getRelatedEntityId(entry) {
+  const entity = getRelatedEntity(entry);
+  const ids = [
+    entry.id_entidad,
+    entity?.id_entidad,
+    entry.contrato?.id_entidad,
+    entry.factura?.contrato?.id_entidad,
+    entry.factura?.id_entidad,
+    entry.entradaLista?.id_entidad,
+    entry.entrada_lista?.id_entidad,
+    entry.listaEntrada?.id_entidad,
+    entry.lista_entrada?.id_entidad,
+    entry.lista?.id_entidad
+  ];
+  return ids.find((id) => id !== null && id !== undefined && id !== '' && Number(id) > 0) || null;
+}
+
+function isHtmlInvoiceTemplate(reference) {
+  const note = String(reference?.nota || '').trim().toLowerCase();
+  const url = String(reference?.url || '').split('?')[0].toLowerCase();
+  const archivo = String(reference?.archivo || '').toLowerCase();
+  return note === '__pactum_invoice_html_template_v1__' ||
+    reference?.isTemplate === true ||
+    url.endsWith('.html') ||
+    archivo.startsWith('data:text/html');
+}
+
+function getEntityFromResponse(responseData) {
+  return responseData?.data?.entidad ||
+    responseData?.entidad ||
+    responseData?.data ||
+    responseData;
+}
+
+function dataUriToText(dataUri) {
+  const separator = dataUri.indexOf(',');
+  if (separator === -1) {
+    const binary = atob(dataUri);
+    return new TextDecoder('utf-8').decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+  }
+  const metadata = dataUri.slice(0, separator);
+  const content = dataUri.slice(separator + 1);
+  if (!metadata.includes(';base64')) return decodeURIComponent(content);
+  const binary = atob(content);
+  return new TextDecoder('utf-8').decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+}
+
+function restoreEntityImageUrls(template, references, backendHost) {
+  let html = references.reduce((currentHtml, reference, index) => {
+    if (!reference?.url) return currentHtml;
+    const url = new URL(reference.url, backendHost || window.location.origin).href;
+    return currentHtml.split(`__PACTUM_AUXILIARY_URL_${index + 1}__`).join(url);
+  }, template);
+
+  const imageReferences = references.map((reference) => ({
+    ...reference,
+    resolvedUrl: reference?.url ? new URL(reference.url, backendHost || window.location.origin).href : ''
+  })).filter((reference) => {
+    const path = String(reference.resolvedUrl || '').split('?')[0].toLowerCase();
+    return /\.(png|jpe?g|gif|webp)$/.test(path) || String(reference.archivo || '').startsWith('data:image/');
+  });
+  const currentUrlSet = new Set(imageReferences.map((reference) => reference.resolvedUrl));
+  const embeddedUrls = [...new Set(html.match(/https?:\/\/[^"'<>\\s]+?\.(?:png|jpe?g|gif|webp)(?:\?[^"'<>\\s]*)?/gi) || [])];
+  const staleUrlsByDirectory = new Map();
+
+  embeddedUrls.forEach((url) => {
+    if (currentUrlSet.has(url)) return;
+    try {
+      const parsedUrl = new URL(url);
+      if (!parsedUrl.pathname.includes('/fotoProductoGalery/facturas_auxiliares/')) return;
+      const directory = parsedUrl.pathname.slice(0, parsedUrl.pathname.lastIndexOf('/') + 1);
+      const staleUrls = staleUrlsByDirectory.get(directory) || [];
+      staleUrls.push(url);
+      staleUrlsByDirectory.set(directory, staleUrls);
+    } catch {
+      // Keep malformed URLs unchanged in the invoice template.
+    }
+  });
+
+  staleUrlsByDirectory.forEach((staleUrls, directory) => {
+    const currentUrls = imageReferences.filter((reference) => {
+      try {
+        return new URL(reference.resolvedUrl).pathname.startsWith(directory);
+      } catch {
+        return false;
+      }
+    });
+    if (staleUrls.length !== currentUrls.length) return;
+    staleUrls.forEach((staleUrl, index) => {
+      html = html.split(staleUrl).join(currentUrls[index].resolvedUrl);
+    });
+  });
+
+  return html;
+}
+
+function escapeInvoiceHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function compileEntryInvoice(template, entradaLista, entries, entity, references) {
+  const invoiceEntries = entries.map((entry) => {
+    const quantity = Number(entry.cantidadEntrada) || 0;
+    const unitCost = Number(entry.costo ?? entry.producto?.costo) || 0;
+    const unitCostUsd = Number(entry.costo_usd ?? entry.producto?.costo_usd) || 0;
+    const date = entry.fecha ? new Date(entry.fecha) : null;
+    const subtotal = quantity * unitCost;
+    const subtotalUsd = quantity * unitCostUsd;
+    return {
+      producto: entry.producto?.nombre || '',
+      codigo: entry.producto?.codigo || '',
+      unidad: entry.producto?.unidadMedida || '',
+      cantidad: quantity,
+      costo_unitario: formatInvoiceAmount(unitCost),
+      costo_usd_unitario: formatInvoiceAmount(unitCostUsd),
+      subtotal: formatInvoiceAmount(subtotal),
+      subtotal_usd: formatInvoiceAmount(subtotalUsd),
+      nota: entry.nota || entradaLista.nota || '',
+      fecha: date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('es-ES', { timeZone: 'UTC' }) : ''
+    };
+  });
+  const total = invoiceEntries.reduce((sum, entry) => sum + Number(entry.subtotal), 0);
+  const totalUsd = invoiceEntries.reduce((sum, entry) => sum + Number(entry.subtotal_usd), 0);
+  const invoiceDate = entries[0]?.fecha || entradaLista.createdAt;
+  const date = invoiceDate ? new Date(invoiceDate) : null;
+  let generatedBy = {};
+  try {
+    const storedUser = JSON.parse(localStorage.getItem('usuario') || localStorage.getItem('user') || '{}');
+    generatedBy = storedUser && typeof storedUser === 'object' ? storedUser : {};
+  } catch (error) {
+    console.error('No se pudieron leer los datos del usuario para la factura:', error);
+  }
+  const data = {
+    entidad: {
+      id_entidad: entity.id_entidad || '',
+      nombre: entity.nombre || '',
+      direccion: entity.direccion || '',
+      telefono: entity.telefono || '',
+      email: entity.email || '',
+      organismo: entity.organismo || '',
+      consecutivo: entity.consecutivo || '',
+      tipo_entidad: entity.tipo_entidad || '',
+      codigo_reo: entity.codigo_reo || '',
+      codigo_nit: entity.codigo_nit || '',
+      cuenta_bancaria: entity.cuenta_bancaria || ''
+    },
+    generador: {
+      id_usuario: generatedBy.id_usuario || '',
+      nombre: generatedBy.nombre || generatedBy.nombre_usuario || '',
+      nombre_usuario: generatedBy.nombre_usuario || '',
+      cargo: generatedBy.cargo || '',
+      rol: generatedBy.rol || generatedBy.role || ''
+    },
+    factura: {
+      numero: entradaLista.id_entrada_lista || '',
+      fecha: date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString('es-ES', { timeZone: 'UTC' }) : '',
+      nota: entradaLista.nota || '',
+      concepto: entradaLista.nota || '',
+      cantidad_entradas: invoiceEntries.length,
+      subtotal: formatInvoiceAmount(total),
+      subtotal_usd: formatInvoiceAmount(totalUsd),
+      impuestos: formatInvoiceAmount(0),
+      total: formatInvoiceAmount(total),
+      total_usd: formatInvoiceAmount(totalUsd),
+      moneda: 'CUP',
+      entradas: invoiceEntries
+    }
+  };
+  const renderPlaceholders = (html, context) => html.replace(/{{\s*([\w.]+)\s*}}/g, (_match, path) => {
+    const value = path.split('.').reduce((current, key) => current?.[key], context);
+    return value == null ? '' : escapeInvoiceHtml(value);
+  });
+  const withEntryRows = template.replace(
+    /{{#each\s+factura\.entradas\s*}}([\s\S]*?){{\/each}}/gi,
+    (_match, rowTemplate) => invoiceEntries.map((entry) => renderPlaceholders(rowTemplate, entry)).join('')
+  );
+  const populatedHtml = withEntryRows.replace(/{{\s*([\w.]+)\s*}}/g, (_match, path) => {
+    const value = path.split('.').reduce((current, key) => current?.[key], data);
+    return value == null ? '' : escapeInvoiceHtml(value);
+  });
+  const imageOrigins = new Set();
+  references.forEach((reference) => {
+    if (!reference.url) return;
+    try {
+      imageOrigins.add(new URL(reference.url, config.public.backendHost || window.location.origin).origin);
+    } catch {
+      // Invalid reference URLs are not added to the iframe's image policy.
+    }
+  });
+  const imageSources = ['data:', 'blob:', ...imageOrigins].join(' ');
+  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imageSources}; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`;
+  if (/<head(?:\s[^>]*)?>/i.test(populatedHtml)) {
+    return populatedHtml.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${policy}`);
+  }
+  if (/<html(?:\s[^>]*)?>/i.test(populatedHtml)) {
+    return populatedHtml.replace(/<html(?:\s[^>]*)?>/i, (root) => `${root}<head>${policy}</head>`);
+  }
+  return `<!doctype html><html><head><meta charset="utf-8">${policy}</head><body>${populatedHtml}</body></html>`;
+}
+
+async function generateEntryInvoice(entradaLista) {
+  if (isGeneratingEntryInvoice.value) return;
+  const entityId = getRelatedEntityId(entradaLista);
+  if (!entityId) {
+    errorBanner.value = { title: 'No se puede generar la factura', description: 'La lista no tiene una entidad relacionada.', type: 'warning' };
+    return;
+  }
+  if (!Array.isArray(entradaLista.entradas) || !entradaLista.entradas.length) {
+    errorBanner.value = { title: 'No se puede generar la factura', description: 'La lista no contiene entradas para incluir.', type: 'warning' };
+    return;
+  }
+
+  isGeneratingEntryInvoice.value = true;
+  try {
+    const token = localStorage.getItem('token');
+    const entityResponse = await fetch(`${config.public.backendHost}/entidad/${entityId}`, {
+      headers: { Authorization: token, Accept: 'application/json' }
+    });
+    const entityData = await entityResponse.json();
+    if (!entityResponse.ok) {
+      throw new Error(entityData?.error || entityData?.message || `No se pudo cargar la entidad (${entityResponse.status}).`);
+    }
+    const entity = getEntityFromResponse(entityData);
+    if (!entity || typeof entity !== 'object') {
+      throw new Error('La API no devolvió los datos de la entidad relacionada.');
+    }
+    const attachments = Array.isArray(entity.facturas_auxiliares) ? entity.facturas_auxiliares : [];
+    const templateReference = attachments.find(isHtmlInvoiceTemplate);
+    if (!templateReference) {
+      throw new Error('La entidad relacionada no tiene un modelo de factura HTML guardado.');
+    }
+
+    let template = '';
+    if (templateReference.url) {
+      const templateUrl = new URL(templateReference.url, config.public.backendHost || window.location.origin);
+      const templateHeaders = { Accept: 'text/html' };
+      if (config.public.backendHost && templateUrl.origin === new URL(config.public.backendHost).origin) {
+        templateHeaders.Authorization = token;
+      }
+      const templateResponse = await fetch(templateUrl, {
+        headers: templateHeaders
+      });
+      if (!templateResponse.ok) {
+        throw new Error(`No se pudo cargar el modelo HTML (${templateResponse.status}).`);
+      }
+      template = await templateResponse.text();
+    } else if (templateReference.archivo) {
+      template = templateReference.archivo.startsWith('data:')
+        ? dataUriToText(templateReference.archivo)
+        : dataUriToText(`data:text/html;base64,${templateReference.archivo}`);
+    }
+    if (!template.trim()) throw new Error('El modelo HTML de la entidad está vacío.');
+
+    const imageReferences = attachments.filter((reference) => !isHtmlInvoiceTemplate(reference));
+    template = restoreEntityImageUrls(template, imageReferences, config.public.backendHost);
+    invoicePreviewHtml.value = compileEntryInvoice(template, entradaLista, entradaLista.entradas, entity, imageReferences);
+    invoicePreviewTitle.value = `${entity.nombre || 'Entidad'} · EntradaLista #${entradaLista.id_entrada_lista}`;
+    const entryListId = String(entradaLista.id_entrada_lista || 'ejemplo').replace(/[^a-z0-9_-]+/gi, '-');
+    invoicePreviewFileName.value = `factura-entrada-lista-${entryListId}`;
+    errorBanner.value = null;
+  } catch (error) {
+    console.error('Error al generar la factura de entrada:', error);
+    errorBanner.value = {
+      title: 'No se pudo generar la factura',
+      description: error.message || 'Verifica que la entidad tenga un modelo HTML guardado.',
+      type: 'error'
+    };
+  } finally {
+    isGeneratingEntryInvoice.value = false;
+  }
+}
+
+function downloadEntryInvoice() {
+  const blob = new Blob([invoicePreviewHtml.value], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `${invoicePreviewFileName.value}.html`;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // Maneja el evento `success` emitido por el modal: mostrar banner y recargar lista
@@ -632,7 +931,6 @@ async function onEntradaSuccess(payload) {
     // reset modal state
     showModal.value = false;
     selectedEntrada.value = {};
-    isEditing.value = false;
     isViewing.value = false;
     await fetchEntradas(currentPage.value);
   } catch (e) {
@@ -700,7 +998,7 @@ async function exportToExcel() {
       };
     }
 
-    const response = await fetch(`${config.public.backendHost}/entrada/filterEntradas/1/${totalItems.value}`, {
+    const response = await fetch(`${config.public.backendHost}/EntradaLista/filter/1/${totalItems.value}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -745,7 +1043,7 @@ async function exportToExcel() {
     const data = await response.json();
 
     // Mapear los datos a las columnas requeridas en el orden especificado (usar costo y costo_usd)
-    const exportData = data.data.map(item => {
+    const exportData = flattenEntradaLists(data.data).map(item => {
       const costoUnit = Number(item.costo != null ? item.costo : (item.producto?.costo || 0));
       const costoUsdUnit = Number(item.costo_usd != null ? item.costo_usd : (item.producto?.costo_usd || 0));
       const cantidadNum = Number(item.cantidadEntrada || 0);
@@ -761,7 +1059,7 @@ async function exportToExcel() {
         'Fecha': item.fecha ? item.fecha.substring(0, 10) : '',
         'Nota': item.nota || '',
         'Contrato': item.contrato?.num_consecutivo || '',
-        'Entidad': item.contrato?.entidad?.nombre || ''
+        'Entidad': item.entidad?.nombre || item.contrato?.entidad?.nombre || ''
       };
     });
 
