@@ -19,6 +19,10 @@ const Entrada = sequelize.define("entrada", {
     type: DataTypes.INTEGER,
     allowNull: true,
   },
+  id_entrada_lista: {
+    type: DataTypes.INTEGER,
+    allowNull: true,
+  },
   cantidadEntrada: {
     type: DataTypes.DOUBLE,
     allowNull: false,
@@ -83,6 +87,10 @@ Entrada.associate = function(models) {
   Entrada.belongsTo(models.Contrato, {
     foreignKey: 'id_contrato',
     as: 'contrato',
+  });
+  Entrada.belongsTo(models.EntradaLista, {
+    foreignKey: 'id_entrada_lista',
+    as: 'entradaLista',
   });
 };
 

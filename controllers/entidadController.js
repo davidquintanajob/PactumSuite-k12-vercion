@@ -35,7 +35,7 @@ const EntidadController = {
 
   /** Crear una nueva entidad */
   createEntidad: async (req, res) => {
-    const { nombre, direccion, telefono, email, tipo_entidad, activo, codigo_reo, codigo_nit, cuenta_bancaria, consecutivo, organismo } = req.body;
+    const { nombre, direccion, telefono, email, tipo_entidad, activo, codigo_reo, codigo_nit, cuenta_bancaria, consecutivo, organismo, facturas_auxiliares } = req.body || {};
     const errors = [];
     if (!nombre || !direccion || !telefono || !tipo_entidad) errors.push("Todos los campos son obligatorios: nombre, direccion, telefono, tipo_entidad");
     if (direccion) {
@@ -46,8 +46,25 @@ const EntidadController = {
     if (email && email.trim() !== '' && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) errors.push("El email debe tener un formato válido (ejemplo: usuario@dominio.com)");
     if (activo !== undefined && typeof activo !== 'boolean') errors.push("El campo activo debe ser un valor booleano (true/false)");
     if (cuenta_bancaria && !/^[0-9-]{10,20}$/.test(cuenta_bancaria)) errors.push("La cuenta bancaria debe tener entre 10 y 20 dígitos y puede incluir guiones");
+    if (facturas_auxiliares !== undefined && !Array.isArray(facturas_auxiliares)) errors.push("facturas_auxiliares debe ser un arreglo");
+    if (Array.isArray(facturas_auxiliares)) {
+      facturas_auxiliares.forEach((factura, index) => {
+        if (!factura || typeof factura !== 'object' || Array.isArray(factura)) {
+          errors.push(`facturas_auxiliares[${index}] debe ser un objeto`);
+        } else {
+          if (factura.nota !== undefined && factura.nota !== null && typeof factura.nota !== 'string') {
+            errors.push(`facturas_auxiliares[${index}].nota debe ser una cadena o null`);
+          } else if (typeof factura.nota === 'string' && factura.nota.length > 255) {
+            errors.push(`facturas_auxiliares[${index}].nota no puede superar 255 caracteres`);
+          }
+          if (typeof factura.archivo !== 'string') {
+            errors.push(`facturas_auxiliares[${index}].archivo debe ser una cadena Base64`);
+          }
+        }
+      });
+    }
   if (errors.length > 0) return res.status(400).json({ errors });
-    const entidadData = { nombre, direccion, telefono, email, tipo_entidad, activo: activo !== undefined ? activo : true, codigo_reo: codigo_reo || "", codigo_nit: codigo_nit || "", cuenta_bancaria: cuenta_bancaria || "", consecutivo: consecutivo || null, organismo: organismo || null };
+    const entidadData = { nombre, direccion, telefono, email, tipo_entidad, activo: activo !== undefined ? activo : true, codigo_reo: codigo_reo || "", codigo_nit: codigo_nit || "", cuenta_bancaria: cuenta_bancaria || "", consecutivo: consecutivo || null, organismo: organismo || null, facturas_auxiliares };
     if (typeof entidadData.email === 'string' && entidadData.email.trim() === '') delete entidadData.email;
     try {
       const newEntidad = await EntidadService.create(entidadData);
@@ -63,7 +80,7 @@ const EntidadController = {
   /** Actualizar una entidad existente */
   updateEntidad: async (req, res) => {
     const { id } = req.params;
-    const { nombre, direccion, telefono, email, tipo_entidad, activo, codigo_reo, codigo_nit, cuenta_bancaria, consecutivo, organismo } = req.body;
+    const { nombre, direccion, telefono, email, tipo_entidad, activo, codigo_reo, codigo_nit, cuenta_bancaria, consecutivo, organismo, facturas_auxiliares } = req.body || {};
     const errors = [];
   if (isNaN(id) || !Number.isInteger(Number(id))) return res.status(400).json({ errors: ["El ID debe ser un número entero válido"] });
     if (nombre && (nombre.length < 3 || nombre.length > 100)) errors.push("El nombre debe tener entre 3 y 100 caracteres");
@@ -71,11 +88,29 @@ const EntidadController = {
     if (email && email.trim() !== '' && !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email)) errors.push("El email debe tener un formato válido (ejemplo: usuario@dominio.com)");
     if (activo !== undefined && typeof activo !== 'boolean') errors.push("El campo activo debe ser un valor booleano (true/false)");
     if (cuenta_bancaria && !/^[0-9-]{10,20}$/.test(cuenta_bancaria)) errors.push("La cuenta bancaria debe tener entre 10 y 20 dígitos y puede incluir guiones");
+    if (facturas_auxiliares !== undefined && !Array.isArray(facturas_auxiliares)) errors.push("facturas_auxiliares debe ser un arreglo");
+    if (Array.isArray(facturas_auxiliares)) {
+      facturas_auxiliares.forEach((factura, index) => {
+        if (!factura || typeof factura !== 'object' || Array.isArray(factura)) {
+          errors.push(`facturas_auxiliares[${index}] debe ser un objeto`);
+        } else {
+          if (factura.nota !== undefined && factura.nota !== null && typeof factura.nota !== 'string') {
+            errors.push(`facturas_auxiliares[${index}].nota debe ser una cadena o null`);
+          } else if (typeof factura.nota === 'string' && factura.nota.length > 255) {
+            errors.push(`facturas_auxiliares[${index}].nota no puede superar 255 caracteres`);
+          }
+          if (typeof factura.archivo !== 'string') {
+            errors.push(`facturas_auxiliares[${index}].archivo debe ser una cadena Base64`);
+          }
+        }
+      });
+    }
   if (errors.length > 0) return res.status(400).json({ errors });
     try {
       const entidad = await EntidadService.getById(Number(id));
   if (!entidad) return res.status(404).json({ errors: [`No se encontró la entidad con ID: ${id}`] });
-      const entidadData = { nombre, direccion, telefono, email, tipo_entidad, activo: activo !== undefined ? activo : entidad.activo, codigo_reo: codigo_reo !== undefined ? codigo_reo : entidad.codigo_reo, codigo_nit: codigo_nit !== undefined ? codigo_nit : entidad.codigo_nit, consecutivo: consecutivo !== undefined ? consecutivo : entidad.consecutivo, organismo: organismo !== undefined ? organismo : entidad.organismo };
+      const entidadData = { nombre: nombre !== undefined ? nombre : entidad.nombre, direccion, telefono, email, tipo_entidad, activo: activo !== undefined ? activo : entidad.activo, codigo_reo: codigo_reo !== undefined ? codigo_reo : entidad.codigo_reo, codigo_nit: codigo_nit !== undefined ? codigo_nit : entidad.codigo_nit, consecutivo: consecutivo !== undefined ? consecutivo : entidad.consecutivo, organismo: organismo !== undefined ? organismo : entidad.organismo };
+      if (facturas_auxiliares !== undefined) entidadData.facturas_auxiliares = facturas_auxiliares;
       if (typeof entidadData.email === 'string' && entidadData.email.trim() === '') delete entidadData.email;
       const updatedEntidad = await EntidadService.update(Number(id), entidadData);
       return res.status(200).json({ message: "Entidad actualizada exitosamente", data: updatedEntidad });

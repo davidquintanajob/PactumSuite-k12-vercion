@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factura de equipos y demás {{factura.numero}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #ffffff;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      color: #2d3748;
+    }
+
+    .factura {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .bloque {
+      border: 1px solid #c7c7c7;
+      background: #ffffff;
+    }
+
+    .fila {
+      display: flex;
+    }
+
+    .celda {
+      padding: 8px 10px;
+    }
+
+    .celda-gris {
+      background: #e6e9f0;
+    }
+
+    .encabezado-vendedor {
+      border-bottom: none;
+    }
+
+    .encabezado-vendedor .izq {
+      width: 40%;
+      border-right: 1px solid #c7c7c7;
+    }
+
+    .encabezado-vendedor .der {
+      width: 60%;
+      text-align: right;
+      line-height: 1.5;
+    }
+
+    .rol {
+      font-size: 15px;
+      font-weight: bold;
+      color: #2d3748;
+      margin: 0;
+    }
+
+    .nombre {
+      font-size: 15px;
+      margin: 2px 0 0 0;
+    }
+
+    .titulo-bloque {
+      margin-top: 10px;
+    }
+
+    .titulo-bloque .titulo {
+      width: 70%;
+      border-right: 1px solid #c7c7c7;
+    }
+
+    .titulo-bloque .titulo h1 {
+      margin: 0;
+      font-size: 30px;
+      font-weight: bold;
+      color: #2d3748;
+      letter-spacing: 0.5px;
+    }
+
+    .titulo-bloque .datos {
+      width: 30%;
+      background: #e6e9f0;
+      line-height: 1.6;
+    }
+
+    .campo-etiqueta {
+      font-weight: bold;
+    }
+
+    .seccion-titulo {
+      margin: 12px 0 4px 0;
+      font-weight: bold;
+      font-size: 13px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+    }
+
+    thead th {
+      background: #e6e9f0;
+      font-weight: bold;
+      color: #4a5568;
+      padding: 6px 8px;
+      border: 1px solid #8a8a8a;
+      text-align: center;
+    }
+
+    tbody td {
+      border: 1px solid #8a8a8a;
+      height: 36px;
+      padding: 6px 8px;
+      vertical-align: middle;
+    }
+
+    tbody td.num,
+    tbody td.moneda {
+      text-align: right;
+    }
+
+    tbody td.centro {
+      text-align: center;
+    }
+
+    .totales {
+      margin-top: 8px;
+    }
+
+    .totales table {
+      width: 40%;
+      margin-left: auto;
+    }
+
+    .totales td {
+      border: 1px solid #8a8a8a;
+      padding: 6px 8px;
+    }
+
+    .totales td.etiqueta {
+      background: #e6e9f0;
+      font-weight: bold;
+    }
+
+    .totales td.valor {
+      text-align: right;
+    }
+
+    .comprador {
+      margin-top: 12px;
+    }
+
+    .comprador .izq {
+      width: 40%;
+      border-right: 1px solid #c7c7c7;
+      background: #e6e9f0;
+    }
+
+    .comprador .der {
+      width: 60%;
+      line-height: 1.6;
+    }
+
+    .comprador h2 {
+      margin: 0;
+      font-size: 15px;
+      color: #2d3748;
+    }
+
+    .pie-datos {
+      margin-top: 12px;
+    }
+
+    .pie-datos .celda {
+      width: 33.33%;
+      border-right: 1px dashed #8aa0c0;
+      background: #e6e9f0;
+    }
+
+    .pie-datos .celda:last-child {
+      border-right: none;
+    }
+
+    .pie-datos p {
+      margin: 0;
+    }
+
+    .sello {
+      margin-top: 36px;
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .sello img {
+      max-width: 260px;
+      height: auto;
+    }
+
+    .subrayado {
+      text-decoration: underline;
+    }
+
+    @media print {
+      body {
+        padding: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="factura">
+
+    <!-- Datos del vendedor -->
+    <section class="bloque fila encabezado-vendedor">
+      <div class="celda izq">
+        <p class="rol">VENDEDOR</p>
+        <p class="nombre">{{entidad.nombre}}</p>
+      </div>
+      <div class="celda der">
+        NIT: {{entidad.codigo_nit}}<br>
+        <span class="subrayado">Domicilio</span>: {{entidad.direccion}}<br>
+        <span class="subrayado">Teléfono comercial</span>: {{entidad.telefono}}<br>
+        <span class="subrayado">Correo</span>: {{entidad.email}}<br>
+        <span class="subrayado">Tipo de entidad</span>: {{entidad.tipo_entidad}}<br>
+        <span class="subrayado">Código REO</span>: {{entidad.codigo_reo}}<br>
+        <span class="subrayado">Registro</span>: {{entidad.organismo}}, {{entidad.consecutivo}}
+      </div>
+    </section>
+
+    <!-- Título y datos de la factura -->
+    <section class="bloque fila titulo-bloque">
+      <div class="celda titulo">
+        <h1>FACTURA DE EQUIPOS Y DEMÁS:</h1>
+      </div>
+      <div class="celda datos">
+        <span class="campo-etiqueta">Número</span>: {{factura.numero}}<br>
+        <span class="campo-etiqueta">Fecha de emisión</span>: {{factura.fecha}}<br>
+        <span class="campo-etiqueta">Moneda</span>: {{factura.moneda}}
+      </div>
+    </section>
+
+    <!-- Identificación del equipo -->
+    <p class="seccion-titulo"><span class="subrayado">Identificación del equipo</span>:</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:12%">Referencia</th>
+          <th style="width:32%">Equipo / modelo</th>
+          <th style="width:13%">Serie</th>
+          <th style="width:9%">Cant.</th>
+          <th style="width:17%">Precio unitario</th>
+          <th style="width:17%">Valor</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td></td>
+          <td>{{factura.concepto}}</td>
+          <td></td>
+          <td class="centro">{{factura.cantidad}}</td>
+          <td class="num">{{factura.precio_unitario}}</td>
+          <td class="num">{{factura.subtotal}}</td>
+        </tr>
+        <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      </tbody>
+    </table>
+
+    <!-- Totales -->
+    <div class="totales">
+      <table>
+        <tbody>
+          <tr>
+            <td class="etiqueta">Subtotal</td>
+            <td class="valor">{{factura.subtotal}}</td>
+          </tr>
+          <tr>
+            <td class="etiqueta">Impuestos</td>
+            <td class="valor">{{factura.impuestos}}</td>
+          </tr>
+          <tr>
+            <td class="etiqueta">Total</td>
+            <td class="valor">{{factura.total}} {{factura.moneda}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Datos del comprador / destino -->
+    <section class="bloque fila comprador">
+      <div class="celda izq">
+        <h2>COMPRADOR / DESTINO</h2>
+        <p class="nombre"><span class="subrayado">{{factura.cliente}}</span></p>
+      </div>
+      <div class="celda der">
+        NIE: {{factura.cliente_nit}}<br>
+        <span class="subrayado">Dirección</span>: {{factura.cliente_direccion}}
+      </div>
+    </section>
+
+    <!-- Pie de referencias -->
+    <section class="bloque fila pie-datos">
+      <div class="celda">
+        <p><span class="campo-etiqueta subrayado">Orden de compra</span>: </p>
+      </div>
+      <div class="celda">
+        <p><span class="campo-etiqueta subrayado">Manuales entregados</span>: </p>
+      </div>
+      <div class="celda">
+        <p><span class="campo-etiqueta subrayado">Anexo técnico</span>: </p>
+      </div>
+    </section>
+
+    <!-- Sello al fondo de la factura -->
+    <div class="sello">
+      <img src="http://localhost:4012/fotoProductoGalery/facturas_auxiliares/2/f9f5f2f7-d35d-46ba-b131-db6ac0606041.png" alt="Sello Yoe Supli">
+    </div>
+
+  </main>
+</body>
+</html>

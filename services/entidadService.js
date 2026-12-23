@@ -3,8 +3,111 @@ const Contrato = require("../models/contrato.js");
 const TipoContrato = require("../models/tipo_contrato.js");
 const Oferta = require("../models/oferta.js");
 const TrabajadorAutorizado = require("../models/trabajador_autorizado.js");
+const FacturaAuxiliar = require("../models/factura_auxiliar.js");
+const sequelize = require("../helpers/database.js");
+const fs = require("fs/promises");
+const {
+  parseBase64File,
+  saveFacturaAuxiliarFile,
+  stageFileForDeletion,
+  restoreStagedFile,
+  removeStagedFile,
+} = require("../helpers/facturaAuxiliarFiles");
 const { ValidationError } = require('sequelize');
 const { Op } = require('sequelize');
+
+const validateFacturasAuxiliares = (facturas) => {
+  if (!Array.isArray(facturas)) {
+    const error = new Error("facturas_auxiliares debe ser un arreglo");
+    error.status = 400;
+    error.errors = [error.message];
+    throw error;
+  }
+
+  return facturas.map((factura, index) => {
+    if (!factura || typeof factura !== "object" || Array.isArray(factura)) {
+      const error = new Error(`facturas_auxiliares[${index}] debe ser un objeto`);
+      error.status = 400;
+      error.errors = [error.message];
+      throw error;
+    }
+    if (factura.nota !== undefined && factura.nota !== null && typeof factura.nota !== "string") {
+      const error = new Error(`facturas_auxiliares[${index}].nota debe ser una cadena o null`);
+      error.status = 400;
+      error.errors = [error.message];
+      throw error;
+    }
+    if (typeof factura.nota === "string" && factura.nota.length > 255) {
+      const error = new Error(`facturas_auxiliares[${index}].nota no puede superar 255 caracteres`);
+      error.status = 400;
+      error.errors = [error.message];
+      throw error;
+    }
+
+    const parsedFile = parseBase64File(factura.archivo);
+    return { nota: factura.nota === undefined ? null : factura.nota, parsedFile };
+  });
+};
+
+const createFacturaAuxiliares = async (idEntidad, items, transaction, createdFiles) => {
+  for (const item of items) {
+    const storedFile = await saveFacturaAuxiliarFile(idEntidad, item.parsedFile);
+    createdFiles.push(storedFile.filePath);
+    await FacturaAuxiliar.create({
+      id_entidad: idEntidad,
+      nota: item.nota,
+      url: storedFile.url,
+    }, { transaction });
+  }
+};
+
+const stageFacturaAuxiliares = async (idEntidad, facturas, stagedFiles) => {
+  for (const factura of facturas) {
+    const stagedFile = await stageFileForDeletion(idEntidad, factura.url);
+    if (stagedFile) stagedFiles.push(stagedFile);
+  }
+};
+
+const removeCreatedFiles = async (createdFiles) => {
+  for (const filePath of createdFiles) {
+    try {
+      await fs.unlink(filePath);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        console.error("Error al limpiar archivo auxiliar tras rollback:", error);
+      }
+    }
+  }
+};
+
+const restoreStagedFiles = async (stagedFiles) => {
+  for (const file of stagedFiles.reverse()) {
+    await restoreStagedFile(file);
+  }
+};
+
+const purgeStagedFiles = async (stagedFiles) => {
+  for (const file of stagedFiles) {
+    try {
+      await removeStagedFile(file);
+    } catch (error) {
+      console.error("La operación de base de datos se confirmó, pero no se pudo eliminar el archivo auxiliar:", error);
+      const cleanupError = new Error("La operación se guardó, pero no se pudo eliminar uno o más archivos auxiliares antiguos");
+      cleanupError.status = 500;
+      cleanupError.errors = [cleanupError.message];
+      throw cleanupError;
+    }
+  }
+};
+
+const wrapServiceError = (error, message) => {
+  console.error(message, error);
+  if (error && Array.isArray(error.errors)) return error;
+  const wrapped = new Error(message);
+  wrapped.errors = [error.message || "Error interno"];
+  wrapped.status = error.status || 500;
+  return wrapped;
+};
 
 /**
  * Servicio para la gestión de entidades
@@ -36,6 +139,9 @@ const EntidadService = {
               as: 'trabajadoresAutorizados'
             }
           ]
+        }, {
+          model: FacturaAuxiliar,
+          as: "facturas_auxiliares",
         }]
       });
     } catch (error) {
@@ -72,6 +178,9 @@ const EntidadService = {
               as: 'trabajadoresAutorizados'
             }
           ]
+        }, {
+          model: FacturaAuxiliar,
+          as: "facturas_auxiliares",
         }]
       });
     } catch (error) {
@@ -116,9 +225,13 @@ const EntidadService = {
    * @throws {Error} Si hay errores de validación
    */
   create: async (data) => {
+    const { facturas_auxiliares = [], ...entidadData } = data;
+    const validatedFacturas = validateFacturasAuxiliares(facturas_auxiliares);
+    const createdFiles = [];
+    let committed = false;
     try {
       // Validar datos
-      const validationErrors = EntidadService.validateEntidad(data);
+      const validationErrors = EntidadService.validateEntidad(entidadData);
       if (validationErrors.length > 0) {
         // Throw a structured error so controllers can return only the array
         const err = new Error('Validation failed');
@@ -128,27 +241,35 @@ const EntidadService = {
       }
 
       // Verificar si ya existe una entidad con el mismo nombre
-      const existingEntidad = await Entidad.findOne({ where: { nombre: data.nombre } });
-      if (existingEntidad) {
-        const err = new Error('Entidad duplicada');
-        err.errors = ['Ya existe una entidad con ese nombre'];
-        err.status = 400;
-        throw err;
-      }
-
-      // Verificar si ya existe una entidad con el mismo consecutivo
-      if (data.consecutivo) {
-        const existingConsecutivo = await Entidad.findOne({ where: { consecutivo: data.consecutivo } });
-        if (existingConsecutivo) {
+      let idEntidad;
+      await sequelize.transaction(async (transaction) => {
+        const existingEntidad = await Entidad.findOne({ where: { nombre: entidadData.nombre }, transaction });
+        if (existingEntidad) {
           const err = new Error('Entidad duplicada');
-          err.errors = ['Ya existe una entidad con ese consecutivo'];
+          err.errors = ['Ya existe una entidad con ese nombre'];
           err.status = 400;
           throw err;
         }
-      }
 
-      return await Entidad.create(data);
+        if (entidadData.consecutivo) {
+          const existingConsecutivo = await Entidad.findOne({ where: { consecutivo: entidadData.consecutivo }, transaction });
+          if (existingConsecutivo) {
+            const err = new Error('Entidad duplicada');
+            err.errors = ['Ya existe una entidad con ese consecutivo'];
+            err.status = 400;
+            throw err;
+          }
+        }
+
+        const entidad = await Entidad.create(entidadData, { transaction });
+        idEntidad = entidad.id_entidad;
+        await createFacturaAuxiliares(idEntidad, validatedFacturas, transaction, createdFiles);
+      });
+      committed = true;
+
+      return await EntidadService.getById(idEntidad);
     } catch (error) {
+      if (!committed) await removeCreatedFiles(createdFiles);
       console.error("Error en el servicio create de entidades:", error);
       if (error instanceof ValidationError) {
         const messages = error.errors.map(e => e.message);
@@ -177,9 +298,16 @@ const EntidadService = {
    * @throws {Error} Si hay errores de validación
    */
   update: async (id, data) => {
+    const { facturas_auxiliares, ...entidadData } = data;
+    const validatedFacturas = facturas_auxiliares === undefined
+      ? undefined
+      : validateFacturasAuxiliares(facturas_auxiliares);
+    const createdFiles = [];
+    const stagedFiles = [];
+    let committed = false;
     try {
       // Validar datos
-      const validationErrors = EntidadService.validateEntidad(data);
+      const validationErrors = EntidadService.validateEntidad(entidadData);
       if (validationErrors.length > 0) {
         const err = new Error('Validation failed');
         err.errors = validationErrors;
@@ -187,35 +315,57 @@ const EntidadService = {
         throw err;
       }
 
-      const entidad = await Entidad.findByPk(id);
-      if (!entidad) {
+      let found = false;
+      await sequelize.transaction(async (transaction) => {
+        const entidad = await Entidad.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!entidad) return;
+        found = true;
+
+        if (entidadData.nombre && entidadData.nombre !== entidad.nombre) {
+          const existingEntidad = await Entidad.findOne({ where: { nombre: entidadData.nombre }, transaction });
+          if (existingEntidad) {
+            const err = new Error('Entidad duplicada');
+            err.errors = ['Ya existe una entidad con ese nombre'];
+            err.status = 400;
+            throw err;
+          }
+        }
+
+        if (entidadData.consecutivo && entidadData.consecutivo !== entidad.consecutivo) {
+          const existingConsecutivo = await Entidad.findOne({ where: { consecutivo: entidadData.consecutivo }, transaction });
+          if (existingConsecutivo) {
+            const err = new Error('Entidad duplicada');
+            err.errors = ['Ya existe una entidad con ese consecutivo'];
+            err.status = 400;
+            throw err;
+          }
+        }
+
+        await entidad.update(entidadData, { transaction });
+        if (validatedFacturas !== undefined) {
+          const oldFacturas = await FacturaAuxiliar.findAll({
+            where: { id_entidad: id },
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+          });
+          await stageFacturaAuxiliares(id, oldFacturas, stagedFiles);
+          await FacturaAuxiliar.destroy({ where: { id_entidad: id }, transaction });
+          await createFacturaAuxiliares(id, validatedFacturas, transaction, createdFiles);
+        }
+      });
+      committed = true;
+
+      if (!found) {
+        await restoreStagedFiles(stagedFiles);
         return null;
       }
-
-      // Verificar si el nuevo nombre ya existe en otra entidad
-      if (data.nombre && data.nombre !== entidad.nombre) {
-        const existingEntidad = await Entidad.findOne({ where: { nombre: data.nombre } });
-        if (existingEntidad) {
-          const err = new Error('Entidad duplicada');
-          err.errors = ['Ya existe una entidad con ese nombre'];
-          err.status = 400;
-          throw err;
-        }
-      }
-
-      // Verificar si el nuevo consecutivo ya existe en otra entidad
-      if (data.consecutivo && data.consecutivo !== entidad.consecutivo) {
-        const existingConsecutivo = await Entidad.findOne({ where: { consecutivo: data.consecutivo } });
-        if (existingConsecutivo) {
-          const err = new Error('Entidad duplicada');
-          err.errors = ['Ya existe una entidad con ese consecutivo'];
-          err.status = 400;
-          throw err;
-        }
-      }
-
-      return await entidad.update(data);
+      await purgeStagedFiles(stagedFiles);
+      return await EntidadService.getById(id);
     } catch (error) {
+      if (!committed) {
+        await removeCreatedFiles(createdFiles);
+        await restoreStagedFiles(stagedFiles);
+      }
       console.error("Error en el servicio update de entidades:", error);
       if (error instanceof ValidationError) {
         const messages = error.errors.map(e => e.message);
@@ -240,19 +390,34 @@ const EntidadService = {
    * @returns {Promise<boolean>} true si se eliminó, false si no existe
    */
   delete: async (id) => {
+    const stagedFiles = [];
+    let committed = false;
     try {
-      const entidad = await Entidad.findByPk(id);
-      if (entidad) {
-        await entidad.destroy();
-        return true;
+      let found = false;
+      await sequelize.transaction(async (transaction) => {
+        const entidad = await Entidad.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!entidad) return;
+        found = true;
+        const facturas = await FacturaAuxiliar.findAll({
+          where: { id_entidad: id },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        await stageFacturaAuxiliares(id, facturas, stagedFiles);
+        await FacturaAuxiliar.destroy({ where: { id_entidad: id }, transaction });
+        await entidad.destroy({ transaction });
+      });
+      committed = true;
+      if (!found) {
+        await restoreStagedFiles(stagedFiles);
+        return false;
       }
-      return false;
+      await purgeStagedFiles(stagedFiles);
+      return true;
     } catch (error) {
+      if (!committed) await restoreStagedFiles(stagedFiles);
       console.error("Error en el servicio delete de entidades:", error);
-      const err = new Error('Error al eliminar entidad');
-      err.errors = [error.message || 'Error interno'];
-      err.status = 500;
-      throw err;
+      throw wrapServiceError(error, "Error al eliminar entidad");
     }
   },
 
@@ -302,6 +467,9 @@ const EntidadService = {
               as: 'trabajadoresAutorizados'
             }
           ]
+        }, {
+          model: FacturaAuxiliar,
+          as: "facturas_auxiliares",
         }],
         limit,
         offset,

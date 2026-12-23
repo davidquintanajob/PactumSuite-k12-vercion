@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factura {{factura.numero}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #f2f2f2;
+      font-family: Arial, Helvetica, sans-serif;
+      color: #333;
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .factura {
+      max-width: 800px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 28px 32px;
+      border: 1px solid #222;
+    }
+
+    .azul {
+      color: #1f4e8c;
+    }
+
+    .etiqueta {
+      color: #1f4e8c;
+      font-weight: bold;
+      text-transform: uppercase;
+      font-size: 10px;
+      margin: 0 0 4px 0;
+    }
+
+    .texto-pequeno {
+      font-size: 9px;
+      color: #555;
+    }
+
+    /* Encabezado */
+    .encabezado {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 14px;
+      border-bottom: 2px solid #1f4e8c;
+    }
+
+    .encabezado-izquierda {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+
+    .logo {
+      width: 80px;
+      height: auto;
+    }
+
+    .entidad-nombre {
+      font-size: 16px;
+      font-weight: bold;
+      color: #1f4e8c;
+      margin: 0 0 4px 0;
+    }
+
+    .entidad-datos p {
+      margin: 1px 0;
+      color: #555;
+    }
+
+    .encabezado-derecha {
+      text-align: right;
+    }
+
+    .titulo-factura {
+      font-size: 24px;
+      font-weight: bold;
+      color: #1f4e8c;
+      margin: 0 0 10px 0;
+    }
+
+    .encabezado-derecha p {
+      margin: 3px 0;
+      font-weight: bold;
+      font-size: 11px;
+    }
+
+    /* Bloques de partes */
+    .partes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px 28px;
+      margin: 18px 0;
+    }
+
+    .bloque p {
+      margin: 2px 0;
+    }
+
+    .bloque .nombre {
+      font-weight: bold;
+      font-size: 11px;
+    }
+
+    .bloque .representante {
+      font-weight: bold;
+      color: #1f4e8c;
+      margin-top: 6px;
+    }
+
+    .bloque .linea-pagador {
+      border-bottom: 1px solid #333;
+      height: 22px;
+      margin: 8px 0 6px 0;
+    }
+
+    .nota-centrada {
+      text-align: center;
+      font-style: italic;
+      color: #555;
+      margin: 14px 0 8px 0;
+    }
+
+    /* Tabla */
+    .tabla-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table.detalle {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 6px;
+    }
+
+    table.detalle thead th {
+      background: #1f4e8c;
+      color: #ffffff;
+      font-size: 8.5px;
+      text-transform: uppercase;
+      text-align: left;
+      padding: 7px 4px;
+    }
+
+    table.detalle tbody td {
+      padding: 7px 4px;
+      border-bottom: 1px solid #ddd;
+      font-size: 9px;
+      vertical-align: top;
+    }
+
+    table.detalle th.numerico,
+    table.detalle td.numerico {
+      text-align: right;
+    }
+
+    .cantidad-entradas {
+      margin: 6px 0 0 0;
+      font-size: 9px;
+      color: #555;
+      text-align: right;
+    }
+
+    .totales {
+      width: 100%;
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 8px;
+    }
+
+    .totales-tabla {
+      width: 300px;
+    }
+
+    .totales-tabla div {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 6px;
+      font-size: 10px;
+    }
+
+    .total-destacado {
+      background: #1f4e8c;
+      color: #ffffff;
+      font-weight: bold;
+      font-size: 12px !important;
+      padding: 8px 10px !important;
+      margin-top: 4px;
+    }
+
+    /* Términos y condiciones */
+    .bloque-doble {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 18px;
+    }
+
+    .terminos p {
+      margin: 3px 0;
+    }
+
+    .terminos .campo {
+      border-bottom: 1px solid #ccc;
+      height: 16px;
+      margin: 2px 0 8px 0;
+    }
+
+    .condiciones {
+      background: #e8f1fa;
+      padding: 12px;
+    }
+
+    .condiciones h3 {
+      font-size: 10px;
+      color: #1f4e8c;
+      text-transform: uppercase;
+      margin: 0 0 6px 0;
+    }
+
+    .notas,
+    .certificaciones {
+      margin-top: 16px;
+    }
+
+    .notas p,
+    .certificaciones p {
+      margin: 4px 0;
+      font-size: 10px;
+      text-align: justify;
+    }
+
+    /* Firmas */
+    .firmas {
+      margin-top: 20px;
+      border: 1px solid #222;
+    }
+
+    .firmas-contenido {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .firma-caja {
+      padding: 10px 12px;
+      min-height: 150px;
+    }
+
+    .firma-caja + .firma-caja {
+      border-left: 1px solid #222;
+    }
+
+    .firma-caja h4 {
+      color: #1f4e8c;
+      font-size: 10px;
+      text-transform: uppercase;
+      margin: 0 0 8px 0;
+    }
+
+    .firma-imagen {
+      display: block;
+      max-width: 100%;
+      height: 70px;
+      object-fit: contain;
+      margin: 4px 0;
+    }
+
+    .firma-linea {
+      border-bottom: 1px solid #333;
+      margin: 6px 0;
+    }
+
+    .firma-caja .representante {
+      color: #1f4e8c;
+      font-weight: bold;
+      font-size: 10px;
+    }
+
+    .pie {
+      text-align: center;
+      margin-top: 18px;
+    }
+
+    .pie .agradecimiento {
+      color: #1f4e8c;
+      font-style: italic;
+      font-size: 10px;
+    }
+
+    .pie .direccion {
+      font-size: 9px;
+      color: #666;
+      margin-top: 4px;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .factura {
+        border: none;
+        max-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="factura">
+
+    <header class="encabezado">
+      <div class="encabezado-izquierda">
+        <img class="logo" src="__PACTUM_AUXILIARY_URL_2__" alt="Logo de {{entidad.nombre}}">
+        <div>
+          <p class="entidad-nombre">{{entidad.nombre}}</p>
+          <div class="entidad-datos">
+            <p>ID entidad: {{entidad.id_entidad}}</p>
+            <p>Teléfono: {{entidad.telefono}}</p>
+            <p>Email: {{entidad.email}}</p>
+            <p>{{entidad.direccion}}</p>
+            <p>Organismo: {{entidad.organismo}}</p>
+            <p>Tipo de entidad: {{entidad.tipo_entidad}}</p>
+            <p>Código REO: {{entidad.codigo_reo}} | NIT: {{entidad.codigo_nit}}</p>
+            <p>Consecutivo: {{entidad.consecutivo}}</p>
+            <p>Cuenta bancaria: {{entidad.cuenta_bancaria}}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="encabezado-derecha">
+        <h1 class="titulo-factura">FACTURA / INVOICE</h1>
+        <p>Invoice #: {{factura.numero}}</p>
+        <p>Date: {{factura.fecha}}</p>
+        <p>Moneda: {{factura.moneda}}</p>
+      </div>
+    </header>
+
+    <section class="partes">
+      <div class="bloque">
+        <p class="etiqueta">Vendido a</p>
+        <div class="campo"></div>
+        <div class="campo"></div>
+        <div class="campo"></div>
+      </div>
+
+      <div class="bloque">
+        <p class="etiqueta">Consignatario / Importador de registro</p>
+        <p class="texto-pequeno"><em>(Para fines de nacionalización en Cuba)</em></p>
+        <div class="campo"></div>
+        <div class="campo"></div>
+      </div>
+
+      <div class="bloque">
+        <p class="etiqueta">Pagador / Responsable del pago</p>
+        <div class="linea-pagador"></div>
+        <p class="texto-pequeno">Pago realizado como pagador autorizado en nombre del comprador.</p>
+        <p class="texto-pequeno">Los detalles sobre la naturaleza de la relación con el comprador estarán en un documento aparte.</p>
+      </div>
+
+      <div class="bloque">
+        <p class="etiqueta">Usuario final / Cliente final</p>
+        <div class="campo"></div>
+        <div class="campo"></div>
+      </div>
+    </section>
+
+    <p class="nota-centrada">Pago realizado por el comprador o representante autorizado en nombre del comprador.</p>
+
+    <p class="texto-pequeno">Concepto: {{factura.concepto}}</p>
+
+    <div class="tabla-scroll">
+      <table class="detalle">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Código</th>
+            <th>Unidad</th>
+            <th class="numerico">Cantidad</th>
+            <th class="numerico">Costo unitario</th>
+            <th class="numerico">Costo unitario USD</th>
+            <th class="numerico">Subtotal</th>
+            <th class="numerico">Subtotal USD</th>
+            <th>Nota</th>
+            <th>Fecha</th>
+          </tr>
+        </thead>
+        <tbody>
+{{#each factura.entradas}}<tr><td>{{producto}}</td><td>{{codigo}}</td><td>{{unidad}}</td><td>{{cantidad}}</td><td>{{costo_unitario}}</td><td>{{costo_usd_unitario}}</td><td>{{subtotal}}</td><td>{{subtotal_usd}}</td><td>{{nota}}</td><td>{{fecha}}</td></tr>{{/each}}
+        </tbody>
+      </table>
+    </div>
+
+    <p class="cantidad-entradas">Cantidad de entradas: {{factura.cantidad_entradas}}</p>
+
+    <div class="totales">
+      <div class="totales-tabla">
+        <div><span>Subtotal:</span><span>{{factura.subtotal}} {{factura.moneda}}</span></div>
+        <div><span>Subtotal USD:</span><span>{{factura.subtotal_usd}} USD</span></div>
+        <div><span>Impuestos:</span><span>{{factura.impuestos}} {{factura.moneda}}</span></div>
+        <div class="total-destacado"><span>TOTAL ({{factura.moneda}}):</span><span>{{factura.total}} {{factura.moneda}}</span></div>
+        <div><span>Total USD:</span><span>{{factura.total_usd}} USD</span></div>
+      </div>
+    </div>
+
+    <section class="bloque-doble">
+      <div class="terminos">
+        <p class="etiqueta">Términos de venta</p>
+        <p class="texto-pequeno">Incoterm / condiciones de entrega:</p>
+        <div class="campo"></div>
+        <p class="etiqueta">Destino final (país destino)</p>
+        <div class="campo"></div>
+        <p class="etiqueta">Fecha estimada de embarque</p>
+        <div class="campo"></div>
+        <p class="etiqueta">Fecha estimada de llegada</p>
+        <div class="campo"></div>
+        <p class="etiqueta">País de origen del producto</p>
+        <div class="campo"></div>
+        <p class="etiqueta">País de exportación</p>
+        <div class="campo"></div>
+      </div>
+
+      <div class="condiciones">
+        <h3>Condiciones de pago y transferencia de título</h3>
+        <p>El pago total deberá recibirse antes de transferir título, control, liberación documental o derecho de retiro sobre la mercancía, conforme al requisito de "Pago por Adelantado" aplicable a commodities agrícolas exportados bajo las normas vigentes.</p>
+      </div>
+    </section>
+
+    <section class="notas">
+      <p class="etiqueta">Notas</p>
+      <p>{{factura.nota}}</p>
+    </section>
+
+    <section class="certificaciones">
+      <p class="etiqueta">Certificaciones del comprador</p>
+      <p>Al firmar esta factura, el comprador certifica y declara lo siguiente: el comprador declara que no aparece, ni está controlado por una persona o entidad que aparezca en listas de partes restringidas o sancionadas por las autoridades competentes.</p>
+    </section>
+
+    <section class="firmas" aria-label="Firmas">
+      <div class="firmas-contenido">
+        <div class="firma-caja">
+          <h4>Por el vendedor / Seller</h4>
+          <p>Firma:</p>
+          <img class="firma-imagen" src="http://localhost:4012/fotoProductoGalery/facturas_auxiliares/1/9116bb96-e264-4ce3-8c83-55e89eae989c.png" alt="Firma del vendedor">
+          <div class="firma-linea"></div>
+          <p>{{generador.nombre}}</p>
+          <p class="representante">Representante autorizado - {{entidad.nombre}}</p>
+          <p class="texto-pequeno">{{generador.cargo}} | {{generador.rol}}</p>
+        </div>
+
+        <div class="firma-caja">
+          <h4>Por el comprador / Buyer</h4>
+          <p>Firma:</p>
+          <img class="firma-imagen" src="http://localhost:4012/fotoProductoGalery/facturas_auxiliares/1/9116bb96-e264-4ce3-8c83-55e89eae989c.png" alt="Firma del comprador">
+          <div class="firma-linea"></div>
+          <p>Nombre:</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="pie">
+      <p class="agradecimiento">¡Gracias por su confianza! / Thank you for your business!</p>
+      <p class="direccion">{{entidad.nombre}} | {{entidad.direccion}} | Generado por: {{generador.nombre_usuario}} (ID {{generador.id_usuario}})</p>
+    </footer>
+
+  </main>
+</body>
+</html>

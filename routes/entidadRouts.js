@@ -211,6 +211,15 @@ router.get("/entidad/:id",authenticate(), entidadController.getEntidadById);
  *               codigo_nit:
  *                 type: string
  *                 description: Código NIT de la entidad
+ *               facturas_auxiliares:
+ *                 type: array
+ *                 description: PDF, imágenes JPEG/PNG/GIF/WEBP, documentos Office, CSV, TXT o HTML como data URI Base64.
+ *                 items:
+ *                   type: object
+ *                   required: [archivo]
+ *                   properties:
+ *                     nota: { type: string, nullable: true }
+ *                     archivo: { type: string, example: "data:application/pdf;base64,JVBERi0x..." }
  *           example:
  *             nombre: "Nueva Empresa Ltda."
  *             direccion: "Avenida Siempre Viva 742"
@@ -222,6 +231,9 @@ router.get("/entidad/:id",authenticate(), entidadController.getEntidadById);
  *             tipo_entidad: "proveedor"
  *             codigo_reo: "REO123456"
  *             codigo_nit: "NIT123456789"
+ *             facturas_auxiliares:
+ *               - nota: "Factura auxiliar de ejemplo"
+ *                 archivo: "data:application/pdf;base64,JVBERi0x..."
  *     responses:
  *       201:
  *         description: Entidad creada exitosamente
@@ -335,6 +347,15 @@ router.post("/entidad/CreateEntidad",authenticate("Administrador", "Comercial"),
  *               codigo_nit:
  *                 type: string
  *                 description: Código NIT de la entidad
+ *               facturas_auxiliares:
+ *                 type: array
+ *                 description: Si se envía, reemplaza la lista actual; use [] para eliminar todas. Envíe PDF, imágenes, documentos Office, CSV, TXT o HTML como data URI Base64.
+ *                 items:
+ *                   type: object
+ *                   required: [archivo]
+ *                   properties:
+ *                     nota: { type: string, nullable: true }
+ *                     archivo: { type: string, example: "data:image/jpeg;base64,/9j/4AAQ..." }
  *           example:
  *             nombre: "Nombre Actualizado Entidad"
  *             direccion: "Nueva Calle 456"
@@ -346,6 +367,9 @@ router.post("/entidad/CreateEntidad",authenticate("Administrador", "Comercial"),
  *             tipo_entidad: "cliente"
  *             codigo_reo: "REO789012"
  *             codigo_nit: "NIT987654321"
+ *             facturas_auxiliares:
+ *               - nota: "Factura actualizada"
+ *                 archivo: "data:application/pdf;base64,JVBERi0x..."
  *     responses:
  *       200:
  *         description: Entidad actualizada exitosamente

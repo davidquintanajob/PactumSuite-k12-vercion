@@ -68,6 +68,15 @@ Entidad.associate = function(models) {
   Entidad.hasMany(models.Contrato, {
     foreignKey: 'id_entidad',
   });
+  Entidad.hasMany(models.EntradaLista, {
+    foreignKey: 'id_entidad',
+    as: 'entradaListas',
+  });
+  Entidad.hasMany(models.FacturaAuxiliar, {
+    foreignKey: 'id_entidad',
+    as: 'facturas_auxiliares',
+    onDelete: 'CASCADE',
+  });
 };
 
 module.exports = Entidad; 

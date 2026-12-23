@@ -220,6 +220,7 @@ const servicioRoutes = require("./routes/servicioRouts");
 const facturaRoutes = require("./routes/facturaRouts");
 const facturaProductoRoutes = require("./routes/facturaProductoRouts");
 const entradaRoutes = require("./routes/entradaRouts");
+const entradaListaRoutes = require("./routes/entradaListaRouts");
 const salidaRoutes = require("./routes/salidaRouts");
 const ventaRoutes = require("./routes/ventaRouts");
 const listaVentaRoutes = require("./routes/listaVentaRouts");
@@ -241,6 +242,7 @@ app.use("/", servicioRoutes);
 app.use("/", facturaRoutes);
 app.use("/", facturaProductoRoutes);
 app.use("/", entradaRoutes);
+app.use("/", entradaListaRoutes);
 app.use("/", salidaRoutes);
 app.use("/", ventaRoutes);
 app.use("/", listaVentaRoutes);
@@ -268,6 +270,8 @@ const Salida = require("./models/salida.js");
 const Venta = require("./models/venta.js");
 const Retiro = require("./models/retiro.js");
 const ListaVenta = require("./models/lista_venta.js");
+const EntradaLista = require("./models/entrada_lista.js");
+const FacturaAuxiliar = require("./models/factura_auxiliar.js");
 const CuentaBancaria = require("./models/cuenta_bancaria.js");
 const Galeria = require("./models/galeria.js");
 
@@ -291,6 +295,8 @@ function setupRelations() {
       Servicio,
       Producto,
       ListaVenta,
+      EntradaLista,
+      FacturaAuxiliar,
       CuentaBancaria,
       FacturaProducto,
       Entrada,
@@ -316,6 +322,8 @@ function setupRelations() {
     Factura.associate(models);
     Servicio.associate(models);
     ListaVenta.associate(models);
+    EntradaLista.associate(models);
+    FacturaAuxiliar.associate(models);
     CuentaBancaria.associate(models);
     Venta.associate(models);
     Entrada.associate(models);
