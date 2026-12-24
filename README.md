@@ -83,6 +83,10 @@ DB_USER=postgres
 DB_PASSWORD=pg
 DB_HOST=localhost
 DB_DIALECT=postgres
+
+# Servicio de IA para generar plantillas de factura
+OPENAI_API_KEY=tu_token_de_ia
+OPENAI_API_URL=https://apigateway.avangenio.net/chat/completions
 ```
 
 | Variable | Descripción |
@@ -97,6 +101,8 @@ DB_DIALECT=postgres
 | `DB_PASSWORD` | Contraseña de PostgreSQL |
 | `DB_HOST` | Host de PostgreSQL (ej. localhost) |
 | `DB_DIALECT` | Dialecto de BD (postgres) |
+| `OPENAI_API_KEY` | Token privado del servicio de IA usado por el endpoint de plantillas de factura |
+| `OPENAI_API_URL` | URL del endpoint del servicio de IA |
 
 > **Importante:** No subas el archivo `.env` al repositorio; contiene datos sensibles. Asegúrate de que esté en `.gitignore`.
 

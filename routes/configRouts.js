@@ -1,9 +1,11 @@
 const express = require('express');
 const router = express.Router();
+const authenticate = require('../helpers/authenticate');
 const {
   getConfig,
   setConfig,
   getExchangeRate,
+  generateInvoiceTemplate,
   updateJsonConfig,
   getJsonConfig,
   updateUserSignature,
@@ -67,6 +69,52 @@ router.get('/config', getConfig);
 router.get('/exchange-rate', getExchangeRate);
 // También exponer bajo /api/exchange-rate para compatibilidad con frontend que usa /api prefix
 router.get('/exchange-rate', getExchangeRate);
+
+/**
+ * @openapi
+ * /config/generate-invoice-template:
+ *   post:
+ *     tags:
+ *       - Configuration
+ *     summary: Generar una plantilla HTML de factura con IA
+ *     description: Envía los mensajes del usuario al servicio de IA configurado en el backend y devuelve su respuesta.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - messages
+ *             properties:
+ *               messages:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required:
+ *                     - role
+ *                     - content
+ *                   properties:
+ *                     role:
+ *                       type: string
+ *                       enum: [user]
+ *                     content:
+ *                       description: Texto o contenido multimodal (texto e imágenes).
+ *     responses:
+ *       200:
+ *         description: Respuesta del proveedor de IA, incluyendo la plantilla generada.
+ *       400:
+ *         description: Falta una lista de mensajes válida.
+ *       429:
+ *         description: El proveedor alcanzó su límite de solicitudes.
+ *       502:
+ *         description: Error del proveedor de IA.
+ *       500:
+ *         description: Falta configuración del servicio de IA en el backend.
+ */
+router.post('/config/generate-invoice-template', authenticate(), generateInvoiceTemplate);
 
 /**
  * @openapi

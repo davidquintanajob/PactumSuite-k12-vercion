@@ -8,6 +8,16 @@ const CONFIG_PATH = path.join(process.cwd(), 'config.txt');
 // Al inicio, junto a las otras constantes
 const CONFIG_JSON_PATH = path.join(process.cwd(), 'config.json');
 const FIRMAS_DIR = path.join(process.cwd(), 'fotoProducto', 'firmas fotos');
+const INVOICE_TEMPLATE_SYSTEM_PROMPT = `Genera una plantilla HTML reutilizable de factura, fiel al diseño de las imágenes de referencia y alterándolo lo mínimo necesario. Devuelve únicamente HTML semántico completo con CSS incluido.
+
+No inventes datos y no uses valores reales. Usa solo estos placeholders exactos:
+Entidad: {{entidad.id_entidad}}, {{entidad.nombre}}, {{entidad.direccion}}, {{entidad.telefono}}, {{entidad.email}}, {{entidad.organismo}}, {{entidad.consecutivo}}, {{entidad.tipo_entidad}}, {{entidad.codigo_reo}}, {{entidad.codigo_nit}}, {{entidad.cuenta_bancaria}}.
+Persona que genera: {{generador.id_usuario}}, {{generador.nombre}}, {{generador.nombre_usuario}}, {{generador.cargo}}, {{generador.rol}}.
+Factura/lista: {{factura.numero}}, {{factura.fecha}}, {{factura.nota}}, {{factura.concepto}}, {{factura.cantidad_entradas}}, {{factura.subtotal}}, {{factura.subtotal_usd}}, {{factura.impuestos}}, {{factura.total}}, {{factura.total_usd}}, {{factura.moneda}}.
+
+Las líneas de productos deben renderizarse como filas separadas usando exactamente este formato de bloque, con la apertura antes de <tr> y el cierre después de </tr>:
+{{#each factura.entradas}}<tr><td>{{producto}}</td><td>{{codigo}}</td><td>{{unidad}}</td><td>{{cantidad}}</td><td>{{costo_unitario}}</td><td>{{costo_usd_unitario}}</td><td>{{subtotal}}</td><td>{{subtotal_usd}}</td><td>{{nota}}</td><td>{{fecha}}</td></tr>{{/each}}
+No coloques el bloque dentro de una única fila. Incluye todos los campos de línea que tengan sentido para el diseño e incluye todos los productos. Si el usuario proporciona un HTML anterior, consérvalo y modifica solo lo necesario. Conserva las URLs de imágenes, firmas y logos recibidas, sin inventar ni sustituir ninguna.`;
 
 async function getConfig(req, res) {
   try {
@@ -83,6 +93,81 @@ async function getExchangeRate(req, res) {
     return res.status(200).json(result);
   } catch (error) {
     return res.status(500).json({ error: 'Error al obtener la tasa desde el origen remoto.', details: error.message });
+  }
+}
+
+async function generateInvoiceTemplate(req, res) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  const apiUrl = process.env.OPENAI_API_URL || 'https://apigateway.avangenio.net/chat/completions';
+  const messages = req.body?.messages;
+
+  if (!apiKey) {
+    return res.status(500).json({ error: 'OPENAI_API_KEY no está configurado en el backend.' });
+  }
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return res.status(400).json({ error: 'Se requiere una lista de mensajes para generar la plantilla.' });
+  }
+
+  const userMessages = messages.filter((message) =>
+    message &&
+    typeof message === 'object' &&
+    message.role === 'user' &&
+    (typeof message.content === 'string' || Array.isArray(message.content))
+  );
+  if (userMessages.length === 0) {
+    return res.status(400).json({ error: 'Se requiere un mensaje de usuario para generar la plantilla.' });
+  }
+
+  const authorization = apiKey.startsWith('Bearer ') ? apiKey : `Bearer ${apiKey}`;
+
+  try {
+    const response = await axios.post(apiUrl, {
+      model: 'radiance',
+      messages: [
+        { role: 'system', content: INVOICE_TEMPLATE_SYSTEM_PROMPT },
+        ...userMessages
+      ]
+    }, {
+      headers: {
+        Authorization: authorization,
+        'Content-Type': 'application/json'
+      },
+      timeout: 120000
+    });
+
+    return res.status(200).json(response.data);
+  } catch (error) {
+    const upstreamStatus = error.response?.status;
+    const retryAfterHeader = error.response?.headers?.['retry-after'];
+    const retryAfter = retryAfterHeader ? String(retryAfterHeader) : undefined;
+    const providerError = error.response?.data?.error;
+    const upstreamMessage = typeof providerError === 'string'
+      ? providerError
+      : providerError?.message || error.response?.data?.message || error.message || 'Error desconocido del servicio de IA';
+    const tokenValue = apiKey.replace(/^Bearer\s+/i, '');
+    const safeMessage = String(upstreamMessage)
+      .split(apiKey).join('[redacted]')
+      .split(tokenValue).join('[redacted]')
+      .slice(0, 500);
+
+    console.error('Error al generar la plantilla de factura con IA:', {
+      upstreamStatus,
+      upstreamMessage: safeMessage
+    });
+    if (upstreamStatus === 429 && retryAfter) {
+      res.set('Retry-After', retryAfter);
+    }
+
+    return res.status(upstreamStatus === 429 ? 429 : 502).json({
+      error: upstreamStatus === 429
+        ? 'Se alcanzó el límite de solicitudes del servicio de IA.'
+        : 'El servicio de IA no pudo generar la plantilla.',
+      data: {
+        upstreamStatus,
+        upstreamMessage: safeMessage,
+        retryAfter
+      }
+    });
   }
 }
 
@@ -271,6 +356,7 @@ module.exports = {
   getConfig,
   setConfig,
   getExchangeRate,
+  generateInvoiceTemplate,
   getJsonConfig,      // <-- nuevo
   updateJsonConfig,   // <-- nuevo
   updateUserSignature,
