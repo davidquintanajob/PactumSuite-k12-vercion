@@ -308,7 +308,7 @@
             <div class="border-b border-slate-200 px-5 py-4">
               <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Hoja 1 · Resumen</p>
               <h2 class="text-lg font-bold text-slate-900">Ventas agrupadas por producto</h2>
-              <p class="text-sm text-slate-500">Se incluyen todos los productos, incluso los que no registran ventas.</p>
+              <p class="text-sm text-slate-500">Solo se muestran productos con al menos una unidad vendida.</p>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full min-w-[850px] text-left text-sm">
@@ -337,6 +337,11 @@
                       <span :class="product.salesCount ? 'rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800' : 'rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500'">
                         {{ product.salesCount ? 'Vendido' : 'Sin ventas' }}
                       </span>
+                    </td>
+                  </tr>
+                  <tr v-if="!salesReport.products.length">
+                    <td colspan="8" class="px-4 py-8 text-center text-slate-500">
+                      No hay productos con al menos una unidad vendida para los filtros seleccionados.
                     </td>
                   </tr>
                 </tbody>
@@ -1394,9 +1399,11 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
     };
   });
 
-  const products = [...productSummaries.values()].sort((a, b) => (
-    b.salesCount - a.salesCount || a.name.localeCompare(b.name, 'es')
-  ));
+  const products = [...productSummaries.values()]
+    .filter((product) => product.quantity >= 1)
+    .sort((a, b) => (
+      b.salesCount - a.salesCount || a.name.localeCompare(b.name, 'es')
+    ));
   const totals = sales.reduce((sum, sale) => ({
     salesCount: sum.salesCount + 1,
     quantity: sum.quantity + sale.quantity,
@@ -1409,7 +1416,7 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
     sales,
     totals: {
       ...totals,
-      productsSold: products.filter((product) => product.salesCount > 0).length
+      productsSold: products.length
     }
   };
 }

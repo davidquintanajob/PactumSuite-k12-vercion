@@ -79,8 +79,9 @@
             @change="addImages"
           />
         </label>
-        <p v-if="isSavingReferences" class="mt-2 text-sm text-blue-700">Guardando la lista de imágenes en la entidad...</p>
-        <p v-else-if="isGenerating" class="mt-2 text-sm text-blue-700">Imágenes guardadas. Consultando la IA...</p>
+        <p v-if="referencesHaveChanges && !isSavingReferences" class="mt-2 text-sm text-amber-700">
+          Hay cambios sin guardar. Las imágenes se enviarán a la API al generar la vista previa.
+        </p>
       </section>
 
       <section v-if="savedTemplate" class="mb-4 rounded border border-indigo-200 bg-indigo-50 p-3 text-sm">
@@ -126,7 +127,7 @@
           v-if="generatedTemplate"
           type="button"
           class="rounded-lg bg-green-700 px-4 py-2 text-white hover:bg-green-800 disabled:opacity-50"
-          :disabled="isBusy || hasLoadErrors"
+          :disabled="isBusy || hasLoadErrors || referencesHaveChanges"
           @click="saveGeneratedTemplate"
         >
           {{ isSavingTemplate ? 'Guardando HTML...' : (savedTemplate ? 'Actualizar modelo HTML' : 'Guardar modelo HTML') }}
@@ -144,6 +145,22 @@
           referrerpolicy="no-referrer"
           class="h-[680px] w-full rounded-lg border bg-white"
         />
+      </div>
+    </div>
+    <div
+      v-if="isSavingReferences || isGenerating"
+      class="absolute inset-0 z-20 flex items-center justify-center bg-black/60 p-4"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="flex max-w-sm flex-col items-center rounded-xl bg-white px-8 py-6 text-center shadow-xl">
+        <span aria-hidden="true" class="mb-4 h-12 w-12 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-700" />
+        <p class="font-semibold text-gray-900">
+          {{ isSavingReferences ? 'Guardando imágenes en la entidad...' : 'Generando vista previa con la IA...' }}
+        </p>
+        <p class="mt-2 text-sm text-gray-600">
+          {{ isSavingReferences ? 'La IA se solicitará cuando la API devuelva las URLs de las imágenes.' : 'Esto puede tardar unos momentos.' }}
+        </p>
       </div>
     </div>
   </div>
@@ -169,6 +186,7 @@ const emit = defineEmits(['update:modelValue', 'updated']);
 const config = useRuntimeConfig();
 const references = ref([]);
 const savedTemplate = ref(null);
+const referencesHaveChanges = ref(false);
 const isLoadingReferences = ref(false);
 const isProcessingFiles = ref(false);
 const isSavingReferences = ref(false);
@@ -221,7 +239,7 @@ const previewData = computed(() => ({
 const imageReferences = computed(() => references.value.filter((reference) => reference.isImage && reference.archivo));
 const hasLoadErrors = computed(() => references.value.some((reference) => reference.loadError) || Boolean(savedTemplate.value?.loadError));
 const isBusy = computed(() => isLoadingReferences.value || isProcessingFiles.value || isSavingReferences.value || isSavingTemplate.value || isGenerating.value);
-const isReferenceBusy = computed(() => isLoadingReferences.value || isProcessingFiles.value || isSavingReferences.value || isSavingTemplate.value);
+const isReferenceBusy = computed(() => isLoadingReferences.value || isProcessingFiles.value || isSavingReferences.value || isSavingTemplate.value || isGenerating.value);
 const canGenerate = computed(() => imageReferences.value.length > 0 || Boolean(generatedTemplate.value || savedTemplate.value?.html));
 const compiledPreview = computed(() => generatedTemplate.value
   ? compileInvoicePreview(generatedTemplate.value, previewData.value, references.value)
@@ -243,6 +261,7 @@ watch(() => props.modelValue, async (isOpen) => {
   generatedTemplate.value = '';
   references.value = [];
   savedTemplate.value = null;
+  referencesHaveChanges.value = false;
   if (!isOpen) {
     referenceSaveRequestId += 1;
     activeReferenceSaveController?.abort();
@@ -284,6 +303,7 @@ watch(() => props.modelValue, async (isOpen) => {
     references.value = loadedImages;
     generatedTemplate.value = nextGeneratedTemplate;
     savedTemplate.value = nextSavedTemplate;
+    referencesHaveChanges.value = false;
     if (!imageReferences.value.length && !storedTemplate?.html) {
       errorMessage.value = 'No se encontraron imágenes que la IA pueda analizar.';
     }
@@ -465,8 +485,8 @@ async function addImages(event) {
       isImage: true,
       loadError: ''
     })));
-    isProcessingFiles.value = false;
-    await persistReferencesAndGenerate([...references.value, ...addedReferences], true);
+    references.value = [...references.value, ...addedReferences];
+    referencesHaveChanges.value = true;
   } catch (error) {
     console.error('Error al procesar imágenes para la factura:', error);
     errorMessage.value = error.message || 'No se pudieron procesar las imágenes seleccionadas.';
@@ -475,36 +495,16 @@ async function addImages(event) {
   }
 }
 
-async function removeReference(index) {
-  const updatedReferences = references.value.filter((_reference, referenceIndex) => referenceIndex !== index);
-  await persistReferencesAndGenerate(updatedReferences);
+function removeReference(index) {
+  references.value = references.value.filter((_reference, referenceIndex) => referenceIndex !== index);
+  referencesHaveChanges.value = true;
 }
 
-async function updateReferenceNote(index, nota) {
-  const updatedReferences = references.value.map((reference, referenceIndex) => (
+function updateReferenceNote(index, nota) {
+  references.value = references.value.map((reference, referenceIndex) => (
     referenceIndex === index ? { ...reference, nota } : { ...reference }
   ));
-  await persistReferences(updatedReferences);
-}
-
-async function persistReferencesAndGenerate(updatedReferences, showImmediately = false) {
-  const previousReferences = references.value;
-  if (showImmediately) references.value = updatedReferences;
-  const result = await persistReferences(updatedReferences);
-  if (!result) {
-    if (showImmediately) references.value = previousReferences;
-    return;
-  }
-  if (!imageReferences.value.length && !result.savedTemplate?.html && !generatedTemplate.value) {
-    errorMessage.value = 'Las imágenes se guardaron. Agrega al menos una imagen o carga un modelo HTML para generar la factura.';
-    generatedTemplate.value = '';
-    return;
-  }
-  if (imageReferences.value.some((reference) => !reference.url)) {
-    errorMessage.value = 'Las imágenes se guardaron, pero la API no devolvió sus URLs. Recarga la entidad antes de generar la factura.';
-    return;
-  }
-  void generateInvoiceExample(result.references);
+  referencesHaveChanges.value = true;
 }
 
 async function persistReferences(updatedReferences, templateToSave = savedTemplate.value) {
@@ -595,6 +595,7 @@ async function persistReferences(updatedReferences, templateToSave = savedTempla
     references.value = savedImages;
     savedTemplate.value = nextSavedTemplate;
     if (nextSavedTemplate?.html) generatedTemplate.value = nextSavedTemplate.html;
+    referencesHaveChanges.value = false;
     emit('updated', {
       id_entidad: entityId,
       facturas_auxiliares: [
@@ -665,21 +666,31 @@ async function saveGeneratedTemplate() {
   saveMessage.value = 'Modelo HTML guardado junto con las referencias de la entidad.';
 }
 
-async function generateInvoiceExample(referencesToSend = references.value) {
+async function generateInvoiceExample() {
+  if (isBusy.value) return;
   errorMessage.value = '';
   saveMessage.value = '';
+  const templateToEdit = generatedTemplate.value || savedTemplate.value?.html || '';
+  let referencesToSend = references.value;
   if (!Array.isArray(referencesToSend)) {
     errorMessage.value = 'No se pudo preparar la lista de imágenes. Cierra y vuelve a abrir esta vista.';
     return;
   }
   const imagesToSend = referencesToSend.filter((reference) => reference.isImage && reference.archivo);
-  const templateToEdit = generatedTemplate.value || savedTemplate.value?.html || '';
   if (!imagesToSend.length && !templateToEdit) {
     errorMessage.value = 'Agrega al menos una imagen o guarda un modelo HTML para generar la factura.';
     return;
   }
-  if (imagesToSend.some((reference) => !reference.url)) {
-    errorMessage.value = 'Todas las imágenes deben tener una URL guardada. Edita y guarda la entidad antes de generar.';
+
+  if (referencesHaveChanges.value || imagesToSend.some((reference) => !reference.url)) {
+    const savedReferences = await persistReferences(referencesToSend);
+    if (!savedReferences) return;
+    referencesToSend = savedReferences.references;
+  }
+
+  const savedImages = referencesToSend.filter((reference) => reference.isImage && reference.archivo);
+  if (savedImages.some((reference) => !reference.url)) {
+    errorMessage.value = 'La API no devolvió las URLs de todas las imágenes guardadas. Verifica la respuesta antes de generar la vista previa.';
     return;
   }
 
@@ -723,7 +734,15 @@ async function generateInvoiceExample(referencesToSend = references.value) {
         messages: [{ role: 'user', content }]
       })
     });
-    const result = await response.json();
+    if (response.status === 404) {
+      throw new Error('La ruta de generación de Nuxt no está disponible en este despliegue. Publica la aplicación con el servidor Nitro habilitado; la llamada al gateway de IA se realiza desde esa ruta.');
+    }
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error(`El servidor de generación no devolvió una respuesta JSON válida (${response.status}).`);
+    }
     if (requestId !== generationRequestId) return;
     if (!response.ok) {
       const detail = result.data?.upstreamMessage || result.statusMessage || result.message || 'No se pudo generar la factura.';
