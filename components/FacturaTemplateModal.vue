@@ -93,6 +93,10 @@
         </p>
       </section>
 
+      <p v-if="clientConfigWarning" class="mb-3 text-sm text-amber-700" role="status">
+        {{ clientConfigWarning }}
+      </p>
+
       <label for="invoice-example-prompt" class="mb-1 block text-sm font-medium text-gray-700">
         Notas o aclaraciones del usuario (opcional)
       </label>
@@ -196,6 +200,15 @@ const errorMessage = ref('');
 const saveMessage = ref('');
 const generatedTemplate = ref('');
 const templatePrompt = ref('');
+const clientInvoiceData = ref({
+  nombre: '',
+  nie: '',
+  cuenta_bancaria: '',
+  direccion: '',
+  telefono: ''
+});
+const isLoadingClientInvoiceData = ref(false);
+const clientConfigWarning = ref('');
 const exampleInvoice = {
   numero: 'FAC-EJ-0001',
   fecha: '22/12/2026',
@@ -227,6 +240,13 @@ const previewData = computed(() => ({
     codigo_nit: props.entidad.codigo_nit || 'NIT123456789',
     cuenta_bancaria: props.entidad.cuenta_bancaria || '0000-0000-0000'
   },
+  cliente: {
+    nombre: clientInvoiceData.value.nombre,
+    nie: clientInvoiceData.value.nie,
+    cuenta_bancaria: clientInvoiceData.value.cuenta_bancaria,
+    direccion: clientInvoiceData.value.direccion,
+    telefono: clientInvoiceData.value.telefono
+  },
   generador: {
     id_usuario: 1,
     nombre: 'Persona que genera la factura',
@@ -238,7 +258,7 @@ const previewData = computed(() => ({
 }));
 const imageReferences = computed(() => references.value.filter((reference) => reference.isImage && reference.archivo));
 const hasLoadErrors = computed(() => references.value.some((reference) => reference.loadError) || Boolean(savedTemplate.value?.loadError));
-const isBusy = computed(() => isLoadingReferences.value || isProcessingFiles.value || isSavingReferences.value || isSavingTemplate.value || isGenerating.value);
+const isBusy = computed(() => isLoadingReferences.value || isLoadingClientInvoiceData.value || isProcessingFiles.value || isSavingReferences.value || isSavingTemplate.value || isGenerating.value);
 const isReferenceBusy = computed(() => isLoadingReferences.value || isProcessingFiles.value || isSavingReferences.value || isSavingTemplate.value || isGenerating.value);
 const canGenerate = computed(() => imageReferences.value.length > 0 || Boolean(generatedTemplate.value || savedTemplate.value?.html));
 const compiledPreview = computed(() => generatedTemplate.value
@@ -262,6 +282,14 @@ watch(() => props.modelValue, async (isOpen) => {
   references.value = [];
   savedTemplate.value = null;
   referencesHaveChanges.value = false;
+  clientInvoiceData.value = {
+    nombre: '',
+    nie: '',
+    cuenta_bancaria: '',
+    direccion: '',
+    telefono: ''
+  };
+  clientConfigWarning.value = '';
   if (!isOpen) {
     referenceSaveRequestId += 1;
     activeReferenceSaveController?.abort();
@@ -269,6 +297,7 @@ watch(() => props.modelValue, async (isOpen) => {
     isSavingReferences.value = false;
     isProcessingFiles.value = false;
     isLoadingReferences.value = false;
+    isLoadingClientInvoiceData.value = false;
     return;
   }
 
@@ -281,8 +310,10 @@ watch(() => props.modelValue, async (isOpen) => {
   }
 
   isLoadingReferences.value = true;
+  const clientDataRequest = loadClientInvoiceData(currentLoadId);
   try {
     const loadedReferences = await Promise.all(savedReferences.map(loadReference));
+    await clientDataRequest;
     if (currentLoadId !== referenceLoadId) return;
     const storedTemplate = loadedReferences.find((reference) => reference.isTemplate) || null;
     const loadedImages = loadedReferences.filter((reference) => !reference.isTemplate);
@@ -316,6 +347,56 @@ watch(() => props.modelValue, async (isOpen) => {
     if (currentLoadId === referenceLoadId) isLoadingReferences.value = false;
   }
 });
+
+async function loadClientInvoiceData(requestId) {
+  isLoadingClientInvoiceData.value = true;
+  try {
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${config.public.backendHost}/config/json`, {
+      headers: {
+        ...(token ? { Authorization: token } : {}),
+        Accept: 'application/json'
+      }
+    });
+    if (!response.ok) {
+      throw new Error(`No se pudieron cargar los datos del comprador (${response.status}).`);
+    }
+
+    const configuration = await response.json();
+    if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration)) {
+      throw new Error('La configuración de facturación tiene un formato inválido.');
+    }
+
+    const billingData = configuration.datos_facturacion;
+    if (!billingData || typeof billingData !== 'object' || Array.isArray(billingData)) {
+      if (requestId === referenceLoadId) {
+        clientConfigWarning.value = 'No hay datos del comprador configurados. Puedes agregarlos en Configuración > Datos para facturas.';
+      }
+      return;
+    }
+
+    if (requestId === referenceLoadId) {
+      const invoiceClient = {
+        nombre: String(billingData.nombre || ''),
+        nie: String(billingData.nie || billingData.NIE || ''),
+        cuenta_bancaria: String(billingData.cuenta_bancaria || ''),
+        direccion: String(billingData.direccion || ''),
+        telefono: String(billingData.telefono || '')
+      };
+      clientInvoiceData.value = invoiceClient;
+      if (Object.values(invoiceClient).some((value) => !value.trim())) {
+        clientConfigWarning.value = 'Faltan datos del comprador. Completa todos los campos en Configuración > Datos para facturas.';
+      }
+    }
+  } catch (error) {
+    console.error('Error al cargar los datos del comprador desde config.json:', error);
+    if (requestId === referenceLoadId) {
+      clientConfigWarning.value = error.message || 'No se pudieron cargar los datos del comprador.';
+    }
+  } finally {
+    if (requestId === referenceLoadId) isLoadingClientInvoiceData.value = false;
+  }
+}
 
 async function loadReference(reference) {
   let url = '';
@@ -709,7 +790,7 @@ async function generateInvoiceExample() {
   try {
     const content = [{
       type: 'text',
-      text: `Crea una plantilla reutilizable de factura basándote principalmente en el diseño y los componentes visibles en las imágenes de referencia. Conserva su composición, identidad visual, logos, firmas y proporciones; modifica el diseño lo mínimo necesario para que se puedan insertar los datos variables de la entidad, la persona que genera la factura y todas las líneas de entrada. No incluyas datos reales ni inventes valores. Notas y aclaraciones adicionales del usuario: ${templatePrompt.value.trim() || 'Ninguna'}`
+      text: `Crea una plantilla reutilizable de factura basándote principalmente en el diseño y los componentes visibles en las imágenes de referencia. Conserva su composición, identidad visual, logos, firmas y proporciones; modifica el diseño lo mínimo necesario para que se puedan insertar los datos del comprador (cliente), del vendedor (entidad), de la persona que genera la factura y todas las líneas de entrada. Usa los datos de la entidad como vendedor y los datos guardados en Configuración > Datos para facturas como comprador. No incluyas datos reales ni inventes valores. Notas y aclaraciones adicionales del usuario: ${templatePrompt.value.trim() || 'Ninguna'}`
     }];
     if (templateToEdit) {
       content.push({
@@ -730,7 +811,7 @@ async function generateInvoiceExample() {
       }
     });
 
-    content[0].text += '\n\nEl HTML debe usar los placeholders de entidad, generador y factura definidos por el sistema. Para repetir las entradas, coloca {{#each factura.entradas}} antes de abrir la etiqueta <tr> y {{/each}} después de cerrar esa fila </tr>, para que cada entrada produzca una fila completa. Dentro de la fila se pueden usar {{producto}}, {{codigo}}, {{unidad}}, {{cantidad}}, {{costo_unitario}}, {{costo_usd_unitario}}, {{subtotal}}, {{subtotal_usd}}, {{nota}} y {{fecha}}. Conserva en el HTML las URLs proporcionadas para logos, firmas e imágenes auxiliares; no inventes ni reemplaces esas URLs.';
+    content[0].text += '\n\nEl comprador debe usar {{cliente.nombre}}, {{cliente.nie}}, {{cliente.cuenta_bancaria}}, {{cliente.direccion}} y {{cliente.telefono}}, correspondientes a datos_facturacion en config.json. El vendedor debe usar los placeholders de entidad {{entidad.id_entidad}}, {{entidad.nombre}}, {{entidad.direccion}}, {{entidad.telefono}}, {{entidad.email}}, {{entidad.organismo}}, {{entidad.consecutivo}}, {{entidad.tipo_entidad}}, {{entidad.codigo_reo}}, {{entidad.codigo_nit}} y {{entidad.cuenta_bancaria}}. No intercambies comprador y vendedor. Incluye también los placeholders de generador y factura definidos por el sistema. Para repetir las entradas, coloca {{#each factura.entradas}} antes de abrir la etiqueta <tr> y {{/each}} después de cerrar esa fila </tr>, para que cada entrada produzca una fila completa. Dentro de la fila se pueden usar {{producto}}, {{codigo}}, {{unidad}}, {{cantidad}}, {{costo_unitario}}, {{costo_usd_unitario}}, {{subtotal}}, {{subtotal_usd}}, {{nota}} y {{fecha}}. Conserva en el HTML las URLs proporcionadas para logos, firmas e imágenes auxiliares; no inventes ni reemplaces esas URLs.';
 
     const token = localStorage.getItem('token');
     const response = await fetch(`${config.public.backendHost}/config/generate-invoice-template`, {

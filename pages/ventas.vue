@@ -137,7 +137,7 @@
             :disabled="isLoading || isLoadingSalesReport"
             class="rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50"
           >
-            {{ isLoadingSalesReport ? 'Preparando reporte...' : 'Reporte de ventas' }}
+            {{ isLoadingSalesReport ? 'Preparando reporte...' : 'Reporte de ventas agrupadas' }}
           </button>
           <button v-if="!isInvitado" @click="openCreateModal" class="px-3 py-1 bg-green-600 text-white rounded-md">+ Agregar Venta</button>
         </div>
@@ -239,10 +239,9 @@
       <section class="w-full max-w-7xl max-h-[95vh] overflow-y-auto rounded-xl bg-slate-100 shadow-2xl">
         <header class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-white px-5 py-4">
           <div>
-            <h2 class="text-xl font-bold text-slate-900">Reporte de ventas</h2>
+            <h2 class="text-xl font-bold text-slate-900">Reporte de ventas agrupadas</h2>
             <p class="text-sm text-slate-500">
-              {{ salesReport.viewMode === 'normal' ? 'Listas de ventas' : 'Ventas individuales' }}
-              · {{ salesReport.sales.length }} ventas
+              {{ salesReport.products.length }} productos agrupados
               · Generado {{ salesReport.generatedAt }}
             </p>
           </div>
@@ -278,19 +277,15 @@
         <div ref="salesReportContent" class="space-y-6 bg-slate-100 p-5 md:p-7">
           <div class="overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-900 to-indigo-700 p-6 text-white shadow-lg">
             <p class="text-xs font-semibold uppercase tracking-[0.2em] text-indigo-200">Pactum · Informe comercial</p>
-            <h1 class="mt-2 text-3xl font-bold">Resumen de ventas</h1>
+            <h1 class="mt-2 text-3xl font-bold">Ventas agrupadas por producto</h1>
             <p class="mt-1 text-sm text-indigo-100">
               {{ salesReport.filterDescription }}
             </p>
           </div>
 
-          <section class="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div class="rounded-xl border border-indigo-100 bg-white p-4 shadow-sm">
-              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Ventas individuales</p>
-              <p class="mt-2 text-2xl font-bold text-indigo-800">{{ salesReport.totals.salesCount }}</p>
-            </div>
+          <section class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div class="rounded-xl border border-emerald-100 bg-white p-4 shadow-sm">
-              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Productos vendidos</p>
+              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Productos agrupados</p>
               <p class="mt-2 text-2xl font-bold text-emerald-700">{{ salesReport.totals.productsSold }}</p>
             </div>
             <div class="rounded-xl border border-sky-100 bg-white p-4 shadow-sm">
@@ -306,7 +301,7 @@
 
           <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-200 px-5 py-4">
-              <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Hoja 1 · Resumen</p>
+              <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Reporte agrupado</p>
               <h2 class="text-lg font-bold text-slate-900">Ventas agrupadas por producto</h2>
               <p class="text-sm text-slate-500">Solo se muestran productos con al menos una unidad vendida.</p>
             </div>
@@ -348,50 +343,7 @@
               </table>
             </div>
           </section>
-
-          <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div class="border-b border-slate-200 px-5 py-4">
-              <p class="text-xs font-semibold uppercase tracking-wide text-emerald-700">Hoja 2 · Detalle</p>
-              <h2 class="text-lg font-bold text-slate-900">Ventas individuales</h2>
-              <p class="text-sm text-slate-500">Cada línea corresponde a una venta del conjunto filtrado.</p>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full min-w-[1050px] text-left text-sm">
-                <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th class="px-4 py-3">Fecha</th>
-                    <th class="px-4 py-3">Lista</th>
-                    <th class="px-4 py-3">Código</th>
-                    <th class="px-4 py-3">Producto</th>
-                    <th class="px-4 py-3 text-right">Cantidad</th>
-                    <th class="px-4 py-3 text-right">Precio unitario</th>
-                    <th class="px-4 py-3 text-right">Total CUP</th>
-                    <th class="px-4 py-3 text-right">Total USD</th>
-                    <th class="px-4 py-3">Pago</th>
-                    <th class="px-4 py-3">Usuario</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="sale in salesReport.sales" :key="sale.key" class="report-row even:bg-slate-50/70">
-                    <td class="px-4 py-3 whitespace-nowrap">{{ sale.date }}</td>
-                    <td class="px-4 py-3">{{ sale.listId }}</td>
-                    <td class="px-4 py-3 font-mono text-xs">{{ sale.code }}</td>
-                    <td class="px-4 py-3 font-medium">{{ sale.product }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatNumber(sale.quantity, 2) }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatNumber(sale.unitPrice, 2) }}</td>
-                    <td class="px-4 py-3 text-right font-semibold">{{ formatNumber(sale.totalCup, 2) }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatNumber(sale.totalUsd, 2) }}</td>
-                    <td class="px-4 py-3">{{ sale.payment }}</td>
-                    <td class="px-4 py-3">{{ sale.user }}</td>
-                  </tr>
-                  <tr v-if="!salesReport.sales.length">
-                    <td colspan="10" class="px-4 py-8 text-center text-slate-500">No hay ventas para los filtros seleccionados.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <p class="text-right text-xs text-slate-500">Reporte generado desde las ventas y el catálogo de productos.</p>
+          <p class="text-right text-xs text-slate-500">Reporte agrupado por producto.</p>
         </div>
       </section>
     </div>
@@ -1334,7 +1286,8 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       ))
     : rawSales.map((sale) => ({ ...sale, __parentList: null }));
 
-  const sales = individualSales.map((sale, index) => {
+  const totals = { quantity: 0, revenueCup: 0, revenueUsd: 0 };
+  individualSales.forEach((sale) => {
     const parentList = sale.__parentList || {};
     const saleProduct = sale.producto || sale.productoServicio || {};
     const productId = sale.id_producto ?? saleProduct.id_producto ?? '';
@@ -1347,6 +1300,9 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
     const totalCup = quantity * unitPrice;
     const exchangeRate = Number(sale.cambioUSD_al_vender) || 0;
     const totalUsd = exchangeRate > 0 ? totalCup / exchangeRate : 0;
+    totals.quantity += quantity;
+    totals.revenueCup += totalCup;
+    totals.revenueUsd += totalUsd;
     const productKey = getProductReportKey(
       product.id ?? product.id_producto ?? productId,
       product.code || product.codigo || productCode
@@ -1374,29 +1330,6 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       summary.revenueCup += totalCup;
       summary.revenueUsd += totalUsd;
     }
-
-    const dateTime = String(sale.fecha_hora || sale.createdAt || parentList.createdAt || '');
-    const date = dateTime ? dateTime.substring(0, 10) : '';
-    const time = dateTime.length >= 16 ? formatTime12(dateTime.substring(11, 19)) : '';
-    const listId = parentList.id_lista_venta || parentList.id_lista || sale.id_lista_venta || sale.id_lista || '';
-
-    return {
-      key: sale.id_venta || sale.id_factura_producto || `${listId}-${index}`,
-      id: sale.id_venta || sale.id_factura_producto || '',
-      listId,
-      date: time ? `${date} ${time}` : date,
-      productId: product.id ?? product.id_producto ?? productId,
-      code: product.code || product.codigo || productCode,
-      product: product.name || product.nombre || sale.productoNombre || sale.servicio?.nombre || 'Producto',
-      unit: product.unit || product.unidadMedida || '',
-      quantity,
-      unitPrice,
-      totalCup,
-      totalUsd,
-      payment: sale.forma_pago || parentList.forma_pago || '',
-      user: sale.usuario?.nombre_usuario || parentList.usuario?.nombre_usuario || sale.nombre_usuario || '',
-      note: sale.nota || parentList.nota || ''
-    };
   });
 
   const products = [...productSummaries.values()]
@@ -1404,16 +1337,8 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
     .sort((a, b) => (
       b.salesCount - a.salesCount || a.name.localeCompare(b.name, 'es')
     ));
-  const totals = sales.reduce((sum, sale) => ({
-    salesCount: sum.salesCount + 1,
-    quantity: sum.quantity + sale.quantity,
-    revenueCup: sum.revenueCup + sale.totalCup,
-    revenueUsd: sum.revenueUsd + sale.totalUsd
-  }), { salesCount: 0, quantity: 0, revenueCup: 0, revenueUsd: 0 });
-
   return {
     products,
-    sales,
     totals: {
       ...totals,
       productsSold: products.length
@@ -1421,7 +1346,7 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
   };
 }
 
-function describeSalesReportFilters(reportFilters, mode) {
+function describeSalesReportFilters(reportFilters) {
   const labels = {
     nombre_producto: 'Producto',
     codigo_producto: 'Código',
@@ -1436,7 +1361,7 @@ function describeSalesReportFilters(reportFilters, mode) {
     .map(([key, value]) => `${labels[key] || key}: ${value}`);
   return activeFilters.length
     ? `Filtros aplicados · ${activeFilters.join(' · ')}`
-    : `Sin filtros adicionales · Vista ${mode === 'normal' ? 'normal' : 'detallada'}`;
+    : 'Sin filtros adicionales · Ventas agrupadas por producto';
 }
 
 async function generateSalesReport() {
@@ -1463,9 +1388,8 @@ async function generateSalesReport() {
     const reportData = buildSalesReportData(rawSales, catalogProducts, mode);
     salesReport.value = {
       ...reportData,
-      viewMode: mode,
       filters: reportFilters,
-      filterDescription: describeSalesReportFilters(reportFilters, mode),
+      filterDescription: describeSalesReportFilters(reportFilters),
       generatedAt: new Date().toLocaleString('es-ES')
     };
     showSalesReport.value = true;
@@ -1501,41 +1425,15 @@ function downloadSalesReportExcel() {
         product.stock ?? ''
       ])
     ];
-    const saleRows = [
-      ['ID Venta', 'ID Lista', 'Fecha', 'ID Producto', 'Código', 'Producto', 'Unidad', 'Cantidad', 'Precio unitario CUP', 'Total CUP', 'Total USD', 'Forma de pago', 'Usuario', 'Nota'],
-      ...report.sales.map((sale) => [
-        sale.id,
-        sale.listId,
-        sale.date,
-        sale.productId,
-        sale.code,
-        sale.product,
-        sale.unit,
-        sale.quantity,
-        sale.unitPrice,
-        sale.totalCup,
-        sale.totalUsd,
-        sale.payment,
-        sale.user,
-        sale.note
-      ])
-    ];
     const workbook = XLSX.utils.book_new();
     const summarySheet = XLSX.utils.aoa_to_sheet(productRows);
     summarySheet['!cols'] = [
       { wch: 13 }, { wch: 16 }, { wch: 32 }, { wch: 16 }, { wch: 18 },
       { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 18 }
     ];
-    const salesSheet = XLSX.utils.aoa_to_sheet(saleRows);
-    salesSheet['!cols'] = [
-      { wch: 13 }, { wch: 13 }, { wch: 21 }, { wch: 13 }, { wch: 16 },
-      { wch: 32 }, { wch: 16 }, { wch: 13 }, { wch: 20 }, { wch: 18 },
-      { wch: 18 }, { wch: 24 }, { wch: 24 }, { wch: 32 }
-    ];
-    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Resumen productos');
-    XLSX.utils.book_append_sheet(workbook, salesSheet, 'Ventas individuales');
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Ventas agrupadas');
     const date = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(workbook, `reporte_ventas_${date}.xlsx`);
+    XLSX.writeFile(workbook, `reporte_ventas_agrupadas_${date}.xlsx`);
   } catch (error) {
     console.error('Error al exportar el reporte de ventas a Excel:', error);
     salesReportExportError.value = error.message || 'No se pudo generar el archivo Excel.';
@@ -1553,7 +1451,7 @@ async function downloadSalesReportPdf() {
     await html2pdf()
       .set({
         margin: [8, 8, 10, 8],
-        filename: `reporte_ventas_${date}.pdf`,
+        filename: `reporte_ventas_agrupadas_${date}.pdf`,
         image: { type: 'jpeg', quality: 0.96 },
         html2canvas: { scale: 2, useCORS: true, scrollY: 0 },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
