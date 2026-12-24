@@ -9,16 +9,15 @@ Las líneas de productos deben renderizarse como filas separadas usando exactame
 {{#each factura.entradas}}<tr><td>{{producto}}</td><td>{{codigo}}</td><td>{{unidad}}</td><td>{{cantidad}}</td><td>{{costo_unitario}}</td><td>{{costo_usd_unitario}}</td><td>{{subtotal}}</td><td>{{subtotal_usd}}</td><td>{{nota}}</td><td>{{fecha}}</td></tr>{{/each}}
 No coloques el bloque dentro de una única fila. Incluye todos los campos de línea que tengan sentido para el diseño e incluye todos los productos. Si el usuario proporciona un HTML anterior, consérvalo y modifica solo lo necesario. Conserva las URLs de imágenes, firmas y logos recibidas, sin inventar ni sustituir ninguna.`
 
-const IA_CHAT_COMPLETIONS_URL = 'https://apigateway.avangenio.net/chat/completions';
-
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
   const token = config.iaToken
+  const iaUrl = config.iaUrl
 
-  if (!token) {
+  if (!token || !iaUrl) {
     throw createError({
       statusCode: 500,
-      statusMessage: 'NUXT_PUBLIC_IA_TOKEN no está configurado'
+      statusMessage: 'NUXT_PUBLIC_IA_TOKEN o NUXT_PUBLIC_IA_URL no está configurado'
     })
   }
 
@@ -40,7 +39,7 @@ export default defineEventHandler(async (event) => {
   const authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`
 
   try {
-    return await $fetch(IA_CHAT_COMPLETIONS_URL, {
+    return await $fetch(iaUrl, {
       method: 'POST',
       headers: {
         Authorization: authorization,
