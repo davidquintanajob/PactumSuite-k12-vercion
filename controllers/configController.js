@@ -11,10 +11,12 @@ const FIRMAS_DIR = path.join(process.cwd(), 'fotoProducto', 'firmas fotos');
 const INVOICE_TEMPLATE_SYSTEM_PROMPT = `Genera una plantilla HTML reutilizable de factura, fiel al diseño de las imágenes de referencia y alterándolo lo mínimo necesario. Devuelve únicamente HTML semántico completo con CSS incluido.
 
 No inventes datos y no uses valores reales. Usa solo estos placeholders exactos:
-Entidad: {{entidad.id_entidad}}, {{entidad.nombre}}, {{entidad.direccion}}, {{entidad.telefono}}, {{entidad.email}}, {{entidad.organismo}}, {{entidad.consecutivo}}, {{entidad.tipo_entidad}}, {{entidad.codigo_reo}}, {{entidad.codigo_nit}}, {{entidad.cuenta_bancaria}}.
+Comprador/cliente (datos_facturacion de config.json): {{cliente.nombre}}, {{cliente.nie}}, {{cliente.cuenta_bancaria}}, {{cliente.direccion}}, {{cliente.telefono}}.
+Vendedor/entidad: {{entidad.id_entidad}}, {{entidad.nombre}}, {{entidad.direccion}}, {{entidad.telefono}}, {{entidad.email}}, {{entidad.organismo}}, {{entidad.consecutivo}}, {{entidad.tipo_entidad}}, {{entidad.codigo_reo}}, {{entidad.codigo_nit}}, {{entidad.cuenta_bancaria}}.
 Persona que genera: {{generador.id_usuario}}, {{generador.nombre}}, {{generador.nombre_usuario}}, {{generador.cargo}}, {{generador.rol}}.
 Factura/lista: {{factura.numero}}, {{factura.fecha}}, {{factura.nota}}, {{factura.concepto}}, {{factura.cantidad_entradas}}, {{factura.subtotal}}, {{factura.subtotal_usd}}, {{factura.impuestos}}, {{factura.total}}, {{factura.total_usd}}, {{factura.moneda}}.
 
+En la factura, presenta los datos de cliente como comprador/receptor y los datos de entidad como vendedor/emisor; nunca intercambies estos roles. Usa los placeholders de cliente para los datos configurados en `datos_facturacion` y los placeholders de entidad para los datos recibidos de la entidad seleccionada.
 Las líneas de productos deben renderizarse como filas separadas usando exactamente este formato de bloque, con la apertura antes de <tr> y el cierre después de </tr>:
 {{#each factura.entradas}}<tr><td>{{producto}}</td><td>{{codigo}}</td><td>{{unidad}}</td><td>{{cantidad}}</td><td>{{costo_unitario}}</td><td>{{costo_usd_unitario}}</td><td>{{subtotal}}</td><td>{{subtotal_usd}}</td><td>{{nota}}</td><td>{{fecha}}</td></tr>{{/each}}
 No coloques el bloque dentro de una única fila. Incluye todos los campos de línea que tengan sentido para el diseño e incluye todos los productos. Si el usuario proporciona un HTML anterior, consérvalo y modifica solo lo necesario. Conserva las URLs de imágenes, firmas y logos recibidas, sin inventar ni sustituir ninguna.`;
