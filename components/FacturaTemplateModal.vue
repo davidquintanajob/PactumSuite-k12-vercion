@@ -326,7 +326,7 @@ async function loadReference(reference) {
   try {
     if (reference.url) {
       const backendHost = config.public.backendHost;
-      const resolvedUrl = new URL(reference.url, backendHost || window.location.origin);
+      const resolvedUrl = new URL(resolveBackendAssetUrl(reference.url, backendHost));
       url = resolvedUrl.href;
       if (!archivo.startsWith('data:')) {
         const headers = {};
@@ -356,6 +356,12 @@ async function loadReference(reference) {
     html: isTemplate && archivo.startsWith('data:') ? dataUrlToText(archivo) : '',
     loadError
   };
+}
+
+function resolveBackendAssetUrl(url, backendHost) {
+  const baseUrl = `${(backendHost || window.location.origin).replace(/\/+$/, '')}/`;
+  const isAbsoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url);
+  return new URL(isAbsoluteUrl ? url : url.replace(/^\/+/, ''), baseUrl).href;
 }
 
 function isHtmlTemplateReference(reference) {
@@ -726,16 +732,21 @@ async function generateInvoiceExample() {
 
     content[0].text += '\n\nEl HTML debe usar los placeholders de entidad, generador y factura definidos por el sistema. Para repetir las entradas, coloca {{#each factura.entradas}} antes de abrir la etiqueta <tr> y {{/each}} después de cerrar esa fila </tr>, para que cada entrada produzca una fila completa. Dentro de la fila se pueden usar {{producto}}, {{codigo}}, {{unidad}}, {{cantidad}}, {{costo_unitario}}, {{costo_usd_unitario}}, {{subtotal}}, {{subtotal_usd}}, {{nota}} y {{fecha}}. Conserva en el HTML las URLs proporcionadas para logos, firmas e imágenes auxiliares; no inventes ni reemplaces esas URLs.';
 
-    const response = await fetch('/api/generate-invoice-template', {
+    const token = localStorage.getItem('token');
+    const response = await fetch(`${config.public.backendHost}/config/generate-invoice-template`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: token } : {}),
+        Accept: 'application/json'
+      },
       signal: controller.signal,
       body: JSON.stringify({
         messages: [{ role: 'user', content }]
       })
     });
     if (response.status === 404) {
-      throw new Error('La ruta de generación de Nuxt no está disponible en este despliegue. Publica la aplicación con el servidor Nitro habilitado; la llamada al gateway de IA se realiza desde esa ruta.');
+      throw new Error('El endpoint de generación de facturas no está disponible en el backend.');
     }
     let result;
     try {
@@ -745,7 +756,7 @@ async function generateInvoiceExample() {
     }
     if (requestId !== generationRequestId) return;
     if (!response.ok) {
-      const detail = result.data?.upstreamMessage || result.statusMessage || result.message || 'No se pudo generar la factura.';
+      const detail = result.data?.upstreamMessage || result.error || result.statusMessage || result.message || 'No se pudo generar la factura.';
       const upstreamStatus = result.data?.upstreamStatus;
       if (upstreamStatus === 429) {
         const retryAfter = result.data?.retryAfter;

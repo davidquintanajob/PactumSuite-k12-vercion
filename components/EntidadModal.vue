@@ -494,7 +494,7 @@ async function loadAuxiliaryReference(reference) {
   let isHtmlTemplate = isHtmlTemplateReference(reference);
   if (!archivo && reference.url) {
     const backendHost = config.public.backendHost;
-    const url = new URL(reference.url, backendHost || window.location.origin);
+    const url = new URL(resolveBackendAssetUrl(reference.url, backendHost));
     const headers = {};
     if (backendHost && url.origin === new URL(backendHost).origin) {
       const token = localStorage.getItem('token');
@@ -516,6 +516,12 @@ async function loadAuxiliaryReference(reference) {
     nombre: reference.nombre || '',
     isHtmlTemplate: isHtmlTemplate || archivo.startsWith('data:text/html')
   };
+}
+
+function resolveBackendAssetUrl(url, backendHost) {
+  const baseUrl = `${(backendHost || window.location.origin).replace(/\/+$/, '')}/`;
+  const isAbsoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url);
+  return new URL(isAbsoluteUrl ? url : url.replace(/^\/+/, ''), baseUrl).href;
 }
 
 function isHtmlTemplateReference(reference) {

@@ -69,10 +69,8 @@ Antes de comenzar, asegúrate de tener instalado:
    Crea un archivo `.env` en la raíz del proyecto:
    ```env
    NUXT_PUBLIC_BACKEND_HOST=http://localhost:4000
-   NUXT_PUBLIC_IA_TOKEN=tu_token_de_ia
-   NUXT_PUBLIC_IA_URL=https://apigateway.avangenio.net/chat/completions
    ```
-   El token de IA se utiliza únicamente desde el servidor de Nuxt para invocar el servicio de generación de plantillas; no se envía directamente desde el navegador.
+   Configura `OPENAI_API_KEY` y `OPENAI_API_URL` en el archivo `.env` del backend; el token de IA no debe almacenarse en el frontend.
 
 4. **Verificar configuración**
    
@@ -166,8 +164,7 @@ pnpm preview
 2. **Configurar variables de entorno**
    - En el dashboard de Vercel, ve a Settings > Environment Variables
    - Agrega `NUXT_PUBLIC_BACKEND_HOST` con la URL de tu backend en producción
-   - Agrega `NUXT_PUBLIC_IA_TOKEN` con el token del servicio de IA
-   - Agrega `NUXT_PUBLIC_IA_URL` con la URL del gateway de IA
+   - Configura `OPENAI_API_KEY` y `OPENAI_API_URL` en el entorno del backend
 
 3. **Desplegar**
    - Cada push a la rama principal desplegará automáticamente
@@ -184,8 +181,7 @@ pnpm preview
 2. **Configurar variables de entorno**
    - En Site settings > Environment variables
    - Agrega `NUXT_PUBLIC_BACKEND_HOST` con la URL de tu backend
-   - Agrega `NUXT_PUBLIC_IA_TOKEN` con el token del servicio de IA
-   - Agrega `NUXT_PUBLIC_IA_URL` con la URL del gateway de IA
+   - Configura `OPENAI_API_KEY` y `OPENAI_API_URL` en el entorno del backend
 
 ### Despliegue en servidor propio
 
@@ -195,9 +191,9 @@ pnpm preview
    npm start
    ```
 
-   `npm start` ejecuta `.output/server/index.mjs` y mantiene disponibles las rutas de `server/api`, incluida `/api/generate-invoice-template`. Configura `NUXT_PUBLIC_IA_TOKEN` y `NUXT_PUBLIC_IA_URL` en el entorno del proceso y coloca nginx/Apache como proxy inverso hacia el puerto de Nitro; no sirvas `.output/public` directamente.
+   La generación de plantillas se solicita directamente al endpoint autenticado del backend, `/config/generate-invoice-template`; configura `NUXT_PUBLIC_BACKEND_HOST` en el frontend y `OPENAI_API_KEY`/`OPENAI_API_URL` en el backend.
 
-> **Importante:** `npm run generate` produce una exportación estática y no incluye un servidor Nitro activo. La generación de plantillas con IA requiere desplegar el resultado de `npm run build` en un entorno que ejecute las rutas Nitro; vuelve a construir y publicar después de cambiar código del servidor.
+> **Importante:** `npm run generate` produce una exportación estática. La generación de plantillas con IA requiere que el backend esté disponible y que el usuario tenga una sesión válida.
 
 ## 🔐 Configuración de Autenticación
 

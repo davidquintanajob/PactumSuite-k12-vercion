@@ -684,16 +684,22 @@ function dataUriToText(dataUri) {
   return new TextDecoder('utf-8').decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
 }
 
+function resolveBackendAssetUrl(url, backendHost) {
+  const baseUrl = `${(backendHost || window.location.origin).replace(/\/+$/, '')}/`;
+  const isAbsoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url);
+  return new URL(isAbsoluteUrl ? url : url.replace(/^\/+/, ''), baseUrl).href;
+}
+
 function restoreEntityImageUrls(template, references, backendHost) {
   let html = references.reduce((currentHtml, reference, index) => {
     if (!reference?.url) return currentHtml;
-    const url = new URL(reference.url, backendHost || window.location.origin).href;
+    const url = resolveBackendAssetUrl(reference.url, backendHost);
     return currentHtml.split(`__PACTUM_AUXILIARY_URL_${index + 1}__`).join(url);
   }, template);
 
   const imageReferences = references.map((reference) => ({
     ...reference,
-    resolvedUrl: reference?.url ? new URL(reference.url, backendHost || window.location.origin).href : ''
+    resolvedUrl: reference?.url ? resolveBackendAssetUrl(reference.url, backendHost) : ''
   })).filter((reference) => {
     const path = String(reference.resolvedUrl || '').split('?')[0].toLowerCase();
     return /\.(png|jpe?g|gif|webp)$/.test(path) || String(reference.archivo || '').startsWith('data:image/');
@@ -826,7 +832,7 @@ function compileEntryInvoice(template, entradaLista, entries, entity, references
   references.forEach((reference) => {
     if (!reference.url) return;
     try {
-      imageOrigins.add(new URL(reference.url, config.public.backendHost || window.location.origin).origin);
+      imageOrigins.add(new URL(resolveBackendAssetUrl(reference.url, config.public.backendHost)).origin);
     } catch {
       // Invalid reference URLs are not added to the iframe's image policy.
     }
