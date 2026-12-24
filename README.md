@@ -176,25 +176,25 @@ pnpm preview
 1. **Conectar repositorio a Netlify**
    - Ve a [netlify.com](https://netlify.com)
    - Conecta tu repositorio de GitHub
-   - Configura el comando de build: `npm run build`
-   - Configura el directorio de publicación: `.output/public`
+   - Usa el adaptador de Nuxt/Nitro para desplegar tanto la aplicación como sus rutas de servidor.
+   - No configures `.output/public` como un sitio estático: eso omite `/api/*`.
 
 2. **Configurar variables de entorno**
    - En Site settings > Environment variables
-   - Agrega `BACKEND_HOST` con la URL de tu backend
+   - Agrega `NUXT_PUBLIC_BACKEND_HOST` con la URL de tu backend
+   - Agrega `NUXT_PUBLIC_IA_TOKEN` con el token del servicio de IA
 
 ### Despliegue en servidor propio
 
-1. **Construir la aplicación**
+1. **Construir y arrancar el servidor Nitro**
    ```bash
    npm run build
+   npm start
    ```
 
-2. **Servir los archivos**
-   ```bash
-   # Los archivos generados están en .output/public
-   # Puedes servirlos con cualquier servidor web (nginx, Apache, etc.)
-   ```
+   `npm start` ejecuta `.output/server/index.mjs` y mantiene disponibles las rutas de `server/api`, incluida `/api/generate-invoice-template`. Configura `NUXT_PUBLIC_IA_TOKEN` en el entorno del proceso y coloca nginx/Apache como proxy inverso hacia el puerto de Nitro; no sirvas `.output/public` directamente.
+
+> **Importante:** `npm run generate` produce una exportación estática y no incluye un servidor Nitro activo. La generación de plantillas con IA requiere desplegar el resultado de `npm run build` en un entorno que ejecute las rutas Nitro; vuelve a construir y publicar después de cambiar código del servidor.
 
 ## 🔐 Configuración de Autenticación
 
