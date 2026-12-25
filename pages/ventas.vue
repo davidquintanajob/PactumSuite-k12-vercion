@@ -97,6 +97,15 @@
     <div class="w-[95%] mx-auto px-4 py-4">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-2xl font-bold">Ventas agrupadas por producto</h2>
+        <button
+          v-if="isAdministrador"
+          type="button"
+          @click="generateSalesReport"
+          :disabled="isLoading || isLoadingSalesReport"
+          class="rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50"
+        >
+          {{ isLoadingSalesReport ? 'Preparando exportación...' : 'Exportar ventas agrupadas' }}
+        </button>
       </div>
 
       <DataTable :columns="groupedSalesColumns" :items="itemsData" :total-items="totalItems"
@@ -140,7 +149,7 @@
           <div>
             <h2 class="text-xl font-bold text-slate-900">Reporte de ventas agrupadas</h2>
             <p class="text-sm text-slate-500">
-              {{ salesReport.products.length }} productos agrupados
+              {{ formatDividedNumber(salesReport.products.length) }} productos agrupados
               · Generado {{ salesReport.generatedAt }}
             </p>
           </div>
@@ -185,16 +194,16 @@
           <section class="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div class="rounded-xl border border-emerald-100 bg-white p-4 shadow-sm">
               <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Productos agrupados</p>
-              <p class="mt-2 text-2xl font-bold text-emerald-700">{{ salesReport.totals.productsSold }}</p>
+              <p class="mt-2 text-2xl font-bold text-emerald-700">{{ formatDividedNumber(salesReport.totals.productsSold) }}</p>
             </div>
             <div class="rounded-xl border border-sky-100 bg-white p-4 shadow-sm">
               <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cantidad vendida</p>
-              <p class="mt-2 text-2xl font-bold text-sky-700">{{ formatNumber(salesReport.totals.quantity, 2) }}</p>
+              <p class="mt-2 text-2xl font-bold text-sky-700">{{ formatDividedNumber(salesReport.totals.quantity) }}</p>
             </div>
             <div class="rounded-xl border border-amber-100 bg-white p-4 shadow-sm">
               <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Ingresos CUP</p>
-              <p class="mt-2 text-2xl font-bold text-amber-700">{{ formatNumber(salesReport.totals.revenueCup, 2) }}</p>
-              <p class="text-xs text-slate-500">USD {{ formatNumber(salesReport.totals.revenueUsd, 2) }}</p>
+              <p class="mt-2 text-2xl font-bold text-amber-700">{{ formatUnscaledNumber(salesReport.totals.revenueCup) }}</p>
+              <p class="text-xs text-slate-500">USD {{ formatUnscaledNumber(salesReport.totals.revenueUsd) }}</p>
             </div>
           </section>
 
@@ -223,10 +232,10 @@
                     <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ product.code }}</td>
                     <td class="px-4 py-3 font-medium text-slate-900">{{ product.name }}</td>
                     <td class="px-4 py-3 text-slate-600">{{ product.unit }}</td>
-                    <td class="px-4 py-3 text-right font-semibold">{{ product.salesCount }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatNumber(product.quantity, 2) }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatNumber(product.revenueCup, 2) }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatNumber(product.revenueUsd, 2) }}</td>
+                    <td class="px-4 py-3 text-right font-semibold">{{ formatDividedNumber(product.salesCount) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatDividedNumber(product.quantity) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatUnscaledNumber(product.revenueCup) }}</td>
+                    <td class="px-4 py-3 text-right">{{ formatUnscaledNumber(product.revenueUsd) }}</td>
                     <td class="px-4 py-3">
                       <span :class="product.salesCount ? 'rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800' : 'rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500'">
                         {{ product.salesCount ? 'Vendido' : 'Sin ventas' }}
@@ -304,27 +313,25 @@ function formatTime12(timeStr) {
   return `${hh}:${mm} ${ampm}`;
 }
 
-// Formatea números con separador de miles ' ' y decimales configurables
-function formatNumber(value, decimals = 2) {
-  const n = Number(value);
-  if (!isFinite(n)) return (0).toFixed(decimals);
-  if (decimals === 0) {
-    return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  }
-  const fixed = n.toFixed(decimals);
-  const parts = fixed.split('.');
-  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return parts.join('.');
-}
-
 const divisionFactor = ref(1);
 const divisionFactorLoaded = ref(false);
 
+function divideAndRoundUp(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number === 0) return 0;
+  return Math.ceil(number / divisionFactor.value);
+}
+
 function formatDividedNumber(value) {
+  return String(divideAndRoundUp(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function formatUnscaledNumber(value) {
   const number = Number(value);
   if (!Number.isFinite(number) || number === 0) return '0';
-  const dividedAndRoundedUp = Math.ceil(number / divisionFactor.value);
-  return String(dividedAndRoundedUp).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const [integer, fraction] = String(number).split('.');
+  const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return fraction ? `${groupedInteger}.${fraction}` : groupedInteger;
 }
 
 // -------------------------------------------------------------
@@ -1185,6 +1192,8 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       name: product.nombre || 'Producto sin nombre',
       unit: product.unidadMedida || '',
       stock: Number(product.cantidadExistencia) || 0,
+      priceCup: Number(product.precio) || 0,
+      priceUsd: Number(product.precio_usd) || 0,
       salesCount: 0,
       quantity: 0,
       revenueCup: 0,
@@ -1199,14 +1208,13 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
   const individualSales = mode === 'normal'
     ? rawSales.flatMap((list) => (
         Array.isArray(list.ventas)
-          ? list.ventas.map((sale) => ({ ...sale, __parentList: list }))
+          ? list.ventas
           : []
       ))
-    : rawSales.map((sale) => ({ ...sale, __parentList: null }));
+    : rawSales;
 
   const totals = { quantity: 0, revenueCup: 0, revenueUsd: 0 };
   individualSales.forEach((sale) => {
-    const parentList = sale.__parentList || {};
     const saleProduct = sale.producto || sale.productoServicio || {};
     const productId = sale.id_producto ?? saleProduct.id_producto ?? '';
     const productCode = saleProduct.codigo || sale.codigo_producto || sale.productoCodigo || '';
@@ -1214,13 +1222,7 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       (productCode && productsByCode.get(String(productCode).toLowerCase())) ||
       saleProduct;
     const quantity = Number(sale.cantidad) || 0;
-    const unitPrice = Number(sale.precio_cobrado ?? sale.precioVenta ?? sale.precio_venta) || 0;
-    const totalCup = quantity * unitPrice;
-    const exchangeRate = Number(sale.cambioUSD_al_vender) || 0;
-    const totalUsd = exchangeRate > 0 ? totalCup / exchangeRate : 0;
     totals.quantity += quantity;
-    totals.revenueCup += totalCup;
-    totals.revenueUsd += totalUsd;
     const productKey = getProductReportKey(
       product.id ?? product.id_producto ?? productId,
       product.code || product.codigo || productCode
@@ -1235,6 +1237,8 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
           name: product.name || product.nombre || sale.productoNombre || 'Producto no encontrado en catálogo',
           unit: product.unit || product.unidadMedida || '',
           stock: null,
+          priceCup: Number(product.precio) || 0,
+          priceUsd: Number(product.precio_usd) || 0,
           salesCount: 0,
           quantity: 0,
           revenueCup: 0,
@@ -1245,9 +1249,14 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       }
       summary.salesCount += 1;
       summary.quantity += quantity;
-      summary.revenueCup += totalCup;
-      summary.revenueUsd += totalUsd;
     }
+  });
+
+  productSummaries.forEach((product) => {
+    product.revenueCup = product.priceCup * product.salesCount;
+    product.revenueUsd = product.priceUsd * product.salesCount;
+    totals.revenueCup += product.revenueCup;
+    totals.revenueUsd += product.revenueUsd;
   });
 
   const products = [...productSummaries.values()]
@@ -1314,8 +1323,8 @@ async function fetchGroupedItems() {
       unit: product.unit,
       salesCount: formatDividedNumber(product.salesCount),
       quantity: formatDividedNumber(product.quantity),
-      revenueCup: formatDividedNumber(product.revenueCup),
-      revenueUsd: formatDividedNumber(product.revenueUsd)
+      revenueCup: formatUnscaledNumber(product.revenueCup),
+      revenueUsd: formatUnscaledNumber(product.revenueUsd)
     }));
     totalItems.value = itemsData.value.length;
     currentPage.value = Math.min(
@@ -1405,12 +1414,12 @@ function downloadSalesReportExcel() {
         product.code,
         product.name,
         product.unit,
-        product.salesCount,
-        product.quantity,
+        divideAndRoundUp(product.salesCount),
+        divideAndRoundUp(product.quantity),
         product.revenueCup,
         product.revenueUsd,
         product.salesCount ? 'Vendido' : 'Sin ventas',
-        product.stock ?? ''
+        product.stock == null ? '' : divideAndRoundUp(product.stock)
       ])
     ];
     const workbook = XLSX.utils.book_new();
