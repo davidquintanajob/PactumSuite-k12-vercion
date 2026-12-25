@@ -9,10 +9,6 @@
         @close="errorBanner = null" class="pointer-events-auto" />
     </div>
 
-    <div v-if="showConfirmBanner" class="fixed top-24 left-1/2 transform -translate-x-1/2 z-[10000] w-full max-w-md px-4 pointer-events-auto">
-      <ConfirmBanner :title="'¿Estás seguro que deseas eliminar esta venta?'" :description="'Esta acción no se puede deshacer.'" type="warning" @confirm="confirmDeleteVenta" @close="showConfirmBanner = false" />
-    </div>
-
     <div class="w-[95%] mx-auto px-4 py-4 md:py-4 mt-20 md:mt-0">
       <div class="bg-white rounded-lg shadow-md p-4">
         <!-- Campo principal de búsqueda (Nombre Producto) siempre visible -->
@@ -33,34 +29,6 @@
         </div>
         
 
-        <!-- Modo de visualización: Normal / Detallado (estilo toggle como FacturaModal) -->
-        <div class="mb-4">
-          <div class="relative flex w-full max-w-xs">
-            <div
-              class="absolute top-0 left-0 w-1/2 h-full bg-primary rounded-lg transition-transform duration-300"
-              :class="viewMode === 'normal' ? 'transform translate-x-0' : 'transform translate-x-full'"
-            ></div>
-            <button
-              type="button"
-              @click="selectViewMode('normal')"
-              class="relative flex-1 px-4 py-2 rounded-lg font-medium transition-all duration-300 z-10"
-              :class="viewMode === 'normal' ? 'text-neutral bg-transparent' : 'text-dark bg-secondary'"
-              :disabled="isLoading"
-            >
-              Normal
-            </button>
-            <button
-              type="button"
-              @click="selectViewMode('detallado')"
-              class="relative flex-1 px-4 py-2 rounded-lg font-medium transition-all duration-300 z-10"
-              :class="viewMode === 'detallado' ? 'text-neutral bg-transparent' : 'text-dark bg-secondary'"
-              :disabled="isLoading"
-            >
-              Detallado
-            </button>
-          </div>
-        </div>
-
         <!-- Botón para mostrar/ocultar filtros en móvil -->
         <div class="md:hidden flex justify-between items-center mb-4">
           <button @click="showFilters = !showFilters" class="flex items-center text-primary hover:brightness-90">
@@ -74,7 +42,7 @@
 
         <!-- Campos adicionales (colapsables en móvil) -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4" :class="{ 'hidden md:grid': !showFilters }">
-          <div v-if="viewMode === 'normal'">
+          <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Nota</label>
             <input v-model="filters.nota" type="text" placeholder="Nota"
               class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary"
@@ -128,24 +96,12 @@
 
     <div class="w-[95%] mx-auto px-4 py-4">
       <div class="flex justify-between items-center mb-4">
-        <h2 class="text-2xl font-bold">Ventas</h2>
-        <div class="flex flex-wrap gap-2">
-          <button
-            v-if="isAdministrador"
-            type="button"
-            @click="generateSalesReport"
-            :disabled="isLoading || isLoadingSalesReport"
-            class="rounded-md bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-50"
-          >
-            {{ isLoadingSalesReport ? 'Preparando reporte...' : 'Reporte de ventas agrupadas' }}
-          </button>
-          <button v-if="!isInvitado" @click="openCreateModal" class="px-3 py-1 bg-green-600 text-white rounded-md">+ Agregar Venta</button>
-        </div>
+        <h2 class="text-2xl font-bold">Ventas agrupadas por producto</h2>
       </div>
 
-      <DataTable :columns="ventasColumns" :items="itemsData" :actions="isInvitado ? [] : ventasActions" :total-items="totalItems"
+      <DataTable :columns="groupedSalesColumns" :items="itemsData" :total-items="totalItems"
         :items-per-page="itemsPorPage" :current-page="currentPage" :is-loading="isLoading"
-        @page-change="handlePageChange" @row-click="handleRowClick" />
+        @page-change="handlePageChange" />
       
       <!-- Selector de límite de elementos por página -->
       <div class="mt-4 bg-white rounded-lg shadow-md p-4 w-[95%] mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -172,67 +128,10 @@
           </div>
         </div>
         <div class="text-sm text-gray-600">
-          Total: <span class="font-semibold">{{ totalItems }}</span> elementos
+          Total: <span class="font-semibold">{{ formatDividedNumber(totalItems) }}</span> elementos
         </div>
       </div>
 
-      <!-- Resumen con sumatorios devueltos por la API -->
-      <div v-if="viewMode === 'normal'" class="mt-6 bg-white rounded-lg shadow-md p-4 w-[95%] mx-auto">
-        <h3 class="text-xl font-semibold mb-4">Resumen de Totales - Reporte de las {{ itemsPorPage }} elementos</h3>
-        <!-- Resumen en CUP -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-          <div class="bg-gray-100 text-gray-800 rounded p-3">
-            <div class="text-sm font-medium">Suma Cantidad de productos vendidos</div>
-            <div class="text-lg font-bold">{{ formatNumber(paginationData.sumCantidad ?? 0, 2) }}</div>
-          </div>
-          <div class="bg-green-100 text-green-800 rounded p-3">
-            <div class="text-sm font-medium">Suma Total CUP vendido (Efectivo y Transferencia)</div>
-            <div class="text-lg font-bold">{{ formatNumber(paginationData.sumTotalVentas ?? 0, 2) }}</div>
-          </div>
-          <div v-if="!isVendedor" class="bg-blue-100 text-blue-800 rounded p-3">
-            <div class="text-sm font-medium">Suma Total Costos CUP de las ventas</div>
-            <div class="text-lg font-bold">{{ formatNumber(paginationData.sumCostoVenta ?? 0, 2) }}</div>
-          </div>
-          <div v-if="!isVendedor" class="bg-yellow-100 text-yellow-800 rounded p-3">
-            <div class="text-sm font-medium">Ganancia Total en CUP</div>
-            <div class="text-lg font-bold">{{ formatNumber(((paginationData.sumTotalVentas ?? 0) - (paginationData.sumCostoVenta ?? 0)) || 0, 2) }}</div>
-          </div>
-        </div>
-
-        <!-- Nuevo reporte: Suma de Efectivo y Transferencia -->
-        <div class="mt-6 pt-6 border-t border-gray-300">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <!-- Suma de Efectivo -->
-            <div>
-              <h4 class="text-lg font-semibold mb-3">Suma de Efectivo</h4>
-              <div class="grid grid-cols-1 gap-4 text-center">
-                <div class="bg-purple-50 text-purple-800 rounded p-3">
-                  <div class="text-sm font-medium">Total Efectivo CUP</div>
-                  <div class="text-lg font-bold">{{ formatNumber(paginationData.sumEfectivoCUP ?? 0, 2) }}</div>
-                </div>
-                <div class="bg-purple-100 text-purple-800 rounded p-3">
-                  <div class="text-sm font-medium">Total Efectivo USD</div>
-                  <div class="text-lg font-bold">{{ formatNumber(paginationData.sumEfectivoUSD ?? 0, 2) }}</div>
-                </div>
-              </div>
-            </div>
-            <!-- Suma de Transferencia -->
-            <div>
-              <h4 class="text-lg font-semibold mb-3">Suma de Transferencia</h4>
-              <div class="grid grid-cols-1 gap-4 text-center">
-                <div class="bg-indigo-50 text-indigo-800 rounded p-3">
-                  <div class="text-sm font-medium">Total Transferencia CUP</div>
-                  <div class="text-lg font-bold">{{ formatNumber(paginationData.sumTransferenciaCUP ?? 0, 2) }}</div>
-                </div>
-                <div class="bg-indigo-100 text-indigo-800 rounded p-3">
-                  <div class="text-sm font-medium">Total Transferencia USD</div>
-                  <div class="text-lg font-bold">{{ formatNumber(paginationData.sumTransferenciaUSD ?? 0, 2) }}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
 
     <div v-if="isAdministrador && showSalesReport && salesReport" class="fixed inset-0 z-[12000] flex items-center justify-center bg-black/60 p-3 md:p-6">
@@ -418,6 +317,16 @@ function formatNumber(value, decimals = 2) {
   return parts.join('.');
 }
 
+const divisionFactor = ref(1);
+const divisionFactorLoaded = ref(false);
+
+function formatDividedNumber(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number === 0) return '0';
+  const dividedAndRoundedUp = Math.ceil(number / divisionFactor.value);
+  return String(dividedAndRoundedUp).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
 // -------------------------------------------------------------
 // NUEVA FUNCIÓN: genera el HTML para la forma de pago con colores
 // específicos para USD (morado), CUP (verde/azul) y mixto.
@@ -465,6 +374,16 @@ const isLoading = ref(false);
 const itemsPorPage = ref(150);
 const itemsData = ref([]);
 const paginationData = ref({});
+
+const groupedSalesColumns = [
+  { key: 'code', label: 'Código' },
+  { key: 'name', label: 'Producto' },
+  { key: 'unit', label: 'Unidad' },
+  { key: 'salesCount', label: 'N.º ventas' },
+  { key: 'quantity', label: 'Cantidad vendida' },
+  { key: 'revenueCup', label: 'Ingresos CUP' },
+  { key: 'revenueUsd', label: 'Ingresos USD' }
+];
 
 const showModal = ref(false);
 const selectedLista = ref(null);
@@ -1023,22 +942,21 @@ async function fetchItems(page = 1, limit = 20) {
 
 const handlePageChange = (newPage) => {
   currentPage.value = newPage;
-  fetchItems(newPage, itemsPorPage.value);
 };
 
 const handleSearch = async () => {
   currentPage.value = 1;
-  await fetchItems(1, itemsPorPage.value);
+  await fetchGroupedItems();
 };
 
 const handleModeChange = async () => {
   currentPage.value = 1;
-  await fetchItems(1, itemsPorPage.value);
+  await fetchGroupedItems();
 };
 
 const handleItemsPerPageChange = async () => {
   currentPage.value = 1;
-  await fetchItems(1, itemsPorPage.value);
+  await fetchGroupedItems();
 };
 
 function openCreateModal() {
@@ -1346,6 +1264,76 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
   };
 }
 
+async function loadDivisionFactor() {
+  const token = localStorage.getItem('token');
+  const response = await fetch(`${config.public.backendHost}/config/json`, {
+    headers: {
+      ...(token ? { Authorization: token } : {}),
+      Accept: 'application/json'
+    }
+  });
+  if (!response.ok) {
+    throw new Error('No se pudo cargar el valor de división de la configuración.');
+  }
+
+  const data = await response.json();
+  if (data.valor_division == null) {
+    divisionFactor.value = 1;
+    divisionFactorLoaded.value = true;
+    return;
+  }
+
+  const configuredValue = Number(data.valor_division);
+  if (!Number.isInteger(configuredValue) || configuredValue < 1) {
+    throw new Error('El valor de división configurado debe ser un entero positivo igual o mayor que 1.');
+  }
+  divisionFactor.value = configuredValue;
+  divisionFactorLoaded.value = true;
+}
+
+async function fetchGroupedItems() {
+  if (!divisionFactorLoaded.value) return;
+  try {
+    isLoading.value = true;
+    const token = localStorage.getItem('token');
+    if (!token) {
+      navigateTo('/');
+      return;
+    }
+
+    const body = buildBodyFromFilters(filters.value, 'normal');
+    const [rawSales, catalogProducts] = await Promise.all([
+      fetchReportPages('ListaVenta/filter', body, token, 'las ventas'),
+      fetchReportPages('Producto/filterProductos', {}, token, 'el catálogo de productos')
+    ]);
+    const { products } = buildSalesReportData(rawSales, catalogProducts, 'normal');
+
+    itemsData.value = products.map((product) => ({
+      code: product.code,
+      name: product.name,
+      unit: product.unit,
+      salesCount: formatDividedNumber(product.salesCount),
+      quantity: formatDividedNumber(product.quantity),
+      revenueCup: formatDividedNumber(product.revenueCup),
+      revenueUsd: formatDividedNumber(product.revenueUsd)
+    }));
+    totalItems.value = itemsData.value.length;
+    currentPage.value = Math.min(
+      currentPage.value,
+      Math.max(1, Math.ceil(totalItems.value / itemsPorPage.value))
+    );
+  } catch (error) {
+    console.error('Error al cargar las ventas agrupadas:', error);
+    errorBanner.value = {
+      title: 'No se pudieron cargar las ventas',
+      description: error.message || 'Ocurrió un error al consultar las ventas y los productos.',
+      type: 'error'
+    };
+  } finally {
+    isLoading.value = false;
+  }
+}
+
 function describeSalesReportFilters(reportFilters) {
   const labels = {
     nombre_producto: 'Producto',
@@ -1468,8 +1456,6 @@ async function downloadSalesReportPdf() {
 }
 
 onMounted(() => {
-  loadCambioMoneda();
-
   const today = new Date();
   const yyyy = today.getFullYear();
   const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -1478,7 +1464,16 @@ onMounted(() => {
   if (!filters.value.fecha_hora_min) filters.value.fecha_hora_min = dateStr;
   if (!filters.value.fecha_hora_max) filters.value.fecha_hora_max = dateStr;
 
-  fetchItems(1, itemsPorPage.value);
+  loadDivisionFactor()
+    .then(() => fetchGroupedItems())
+    .catch((error) => {
+      console.error('Error al cargar la configuración de división:', error);
+      errorBanner.value = {
+        title: 'No se pudo cargar la configuración',
+        description: error.message || 'No se pudo determinar el valor de división.',
+        type: 'error'
+      };
+    });
 });
 </script>
 

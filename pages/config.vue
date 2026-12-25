@@ -94,6 +94,39 @@
       </span>
     </div>
 
+    <!-- Valor de división utilizado por el subsoftware -->
+    <div class="mt-8 border-t border-gray-200 pt-6">
+      <h2 class="text-lg font-semibold text-gray-800 mb-2">Valor de división</h2>
+      <p class="text-sm text-gray-500 mb-3">
+        Define el número entero positivo que se utilizará para dividir en el subsoftware.
+      </p>
+      <form class="flex items-start gap-2" @submit.prevent="saveValorDivision">
+        <div class="flex-1">
+          <label for="valor-division" class="sr-only">Valor de división</label>
+          <input
+            id="valor-division"
+            v-model="valorDivision"
+            type="number"
+            min="1"
+            step="1"
+            required
+            inputmode="numeric"
+            placeholder="Ej: 1"
+            class="w-full rounded border border-gray-300 p-3 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+          />
+        </div>
+        <button
+          type="submit"
+          :disabled="savingValorDivision || savingConfigJson"
+          class="rounded bg-blue-600 px-4 py-2 font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-400"
+        >
+          {{ savingValorDivision ? 'Guardando...' : 'Guardar valor' }}
+        </button>
+      </form>
+      <p v-if="valorDivisionError" class="mt-2 text-sm text-red-600">{{ valorDivisionError }}</p>
+      <p v-if="valorDivisionMessage" class="mt-2 text-sm text-green-700">{{ valorDivisionMessage }}</p>
+    </div>
+
     <!-- Productos destacados -->
     <div class="mt-8 pt-6 border-t border-gray-200">
       <h2 class="text-lg font-semibold text-gray-800 mb-4">Productos destacados (hasta 15)</h2>
@@ -419,6 +452,10 @@ const loadingRate = ref(false)
 const productosSeleccionados = ref([])
 const savingProductos = ref(false)
 const savingConfigJson = ref(false)
+const valorDivision = ref('1')
+const savingValorDivision = ref(false)
+const valorDivisionMessage = ref('')
+const valorDivisionError = ref('')
 const MAX_FEATURED_PRODUCTS = 15
 const datosFacturacion = ref({
   nombre: '',
@@ -695,6 +732,9 @@ const cargarProductosDesdeBackend = async () => {
       return
     }
     const data = await response.json()
+    if (data.valor_division != null) {
+      valorDivision.value = String(data.valor_division)
+    }
     if (data.datos_facturacion && typeof data.datos_facturacion === 'object') {
       datosFacturacion.value = {
         nombre: String(data.datos_facturacion.nombre || ''),
@@ -991,6 +1031,29 @@ const saveProductosDestacados = async () => {
     alert('Error al guardar los productos destacados')
   } finally {
     savingProductos.value = false
+  }
+}
+
+const saveValorDivision = async () => {
+  const parsedValue = Number(valorDivision.value)
+  valorDivisionError.value = ''
+  valorDivisionMessage.value = ''
+
+  if (!Number.isInteger(parsedValue) || parsedValue < 1) {
+    valorDivisionError.value = 'Introduce un número entero positivo igual o mayor que 1.'
+    return
+  }
+
+  savingValorDivision.value = true
+  try {
+    await guardarConfigJson({ valor_division: parsedValue })
+    valorDivision.value = String(parsedValue)
+    valorDivisionMessage.value = 'Valor de división guardado correctamente.'
+  } catch (error) {
+    console.error('Error al guardar el valor de división:', error)
+    valorDivisionError.value = error.message || 'No se pudo guardar el valor de división.'
+  } finally {
+    savingValorDivision.value = false
   }
 }
 
