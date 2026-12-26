@@ -232,7 +232,7 @@
                     <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ product.code }}</td>
                     <td class="px-4 py-3 font-medium text-slate-900">{{ product.name }}</td>
                     <td class="px-4 py-3 text-slate-600">{{ product.unit }}</td>
-                    <td class="px-4 py-3 text-right font-semibold">{{ formatDividedNumber(product.salesCount) }}</td>
+                    <td class="px-4 py-3 text-right font-semibold">{{ formatDividedNumber(product.salesCountForDisplay) }}</td>
                     <td class="px-4 py-3 text-right">{{ formatDividedNumber(product.quantity) }}</td>
                     <td class="px-4 py-3 text-right">{{ formatUnscaledNumber(product.revenueCup) }}</td>
                     <td class="px-4 py-3 text-right">{{ formatUnscaledNumber(product.revenueUsd) }}</td>
@@ -1115,8 +1115,7 @@ async function confirmDeleteVenta() {
   }
 }
 
-async function fetchReportPages(endpoint, body, token, resourceName) {
-  const pageSize = 200;
+async function fetchReportPages(endpoint, body, token, resourceName, pageSize = 200) {
   const records = [];
   let page = 1;
   let totalPages = 1;
@@ -1168,6 +1167,47 @@ async function fetchReportPages(endpoint, body, token, resourceName) {
   }
 
   return records;
+}
+
+async function applyMonthlySalesCountFallback(products, token) {
+  const factor = divisionFactor.value;
+  const productsNeedingFallback = products.filter((product) => (
+    product.id !== null &&
+    product.id !== undefined &&
+    product.id !== '' &&
+    product.salesCount < factor
+  ));
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1)).toISOString();
+  const monthEnd = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999)).toISOString();
+  const monthlyQuantities = new Map();
+
+  for (let index = 0; index < productsNeedingFallback.length; index += 5) {
+    const batch = productsNeedingFallback.slice(index, index + 5);
+    const batchQuantities = await Promise.all(batch.map(async (product) => {
+      const sales = await fetchReportPages(
+        'Venta/filter',
+        {
+          id_producto: product.id,
+          fecha_hora_min: monthStart,
+          fecha_hora_max: monthEnd
+        },
+        token,
+        'las ventas mensuales del producto',
+        50
+      );
+      return [String(product.id), sales.reduce((total, sale) => total + (Number(sale.cantidad) || 0), 0)];
+    }));
+    batchQuantities.forEach(([id, quantity]) => monthlyQuantities.set(id, quantity));
+  }
+
+  return products.map((product) => {
+    const monthlyQuantity = monthlyQuantities.get(String(product.id));
+    return {
+      ...product,
+      salesCountForDisplay: monthlyQuantity >= factor ? monthlyQuantity : product.salesCount
+    };
+  });
 }
 
 function getProductReportKey(id, code) {
@@ -1315,13 +1355,14 @@ async function fetchGroupedItems() {
       fetchReportPages('ListaVenta/filter', body, token, 'las ventas'),
       fetchReportPages('Producto/filterProductos', {}, token, 'el catálogo de productos')
     ]);
-    const { products } = buildSalesReportData(rawSales, catalogProducts, 'normal');
+    const { products: groupedProducts } = buildSalesReportData(rawSales, catalogProducts, 'normal');
+    const products = await applyMonthlySalesCountFallback(groupedProducts, token);
 
     itemsData.value = products.map((product) => ({
       code: product.code,
       name: product.name,
       unit: product.unit,
-      salesCount: formatDividedNumber(product.salesCount),
+      salesCount: formatDividedNumber(product.salesCountForDisplay),
       quantity: formatDividedNumber(product.quantity),
       revenueCup: formatUnscaledNumber(product.revenueCup),
       revenueUsd: formatUnscaledNumber(product.revenueUsd)
@@ -1383,6 +1424,7 @@ async function generateSalesReport() {
     ]);
 
     const reportData = buildSalesReportData(rawSales, catalogProducts, mode);
+    reportData.products = await applyMonthlySalesCountFallback(reportData.products, token);
     salesReport.value = {
       ...reportData,
       filters: reportFilters,
@@ -1414,7 +1456,7 @@ function downloadSalesReportExcel() {
         product.code,
         product.name,
         product.unit,
-        divideAndRoundUp(product.salesCount),
+        divideAndRoundUp(product.salesCountForDisplay),
         divideAndRoundUp(product.quantity),
         product.revenueCup,
         product.revenueUsd,
