@@ -251,14 +251,17 @@
             <p class="text-sm text-gray-600">{{ invoicePreviewTitle }}</p>
           </div>
           <div class="flex gap-2">
-            <button type="button" @click="downloadEntryInvoice" class="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">
-              Descargar HTML
+            <button type="button" @click="printEntryInvoice" class="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">
+              Imprimir
             </button>
             <button type="button" @click="invoicePreviewHtml = ''" class="rounded bg-gray-200 px-4 py-2 hover:bg-gray-300">
               Cerrar
             </button>
           </div>
         </header>
+        <p v-if="invoicePrintError" class="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">
+          {{ invoicePrintError }}
+        </p>
         <iframe
           :srcdoc="invoicePreviewHtml"
           title="Vista previa de la factura de entrada"
@@ -302,7 +305,7 @@ const selectedEntrada = ref({});
 const isViewing = ref(false);
 const invoicePreviewHtml = ref('');
 const invoicePreviewTitle = ref('');
-const invoicePreviewFileName = ref('');
+const invoicePrintError = ref('');
 const isGeneratingEntryInvoice = ref(false);
 
 // Variables para confirmación de eliminación
@@ -690,20 +693,56 @@ function resolveBackendAssetUrl(url, backendHost) {
   return new URL(isAbsoluteUrl ? url : url.replace(/^\/+/, ''), baseUrl).href;
 }
 
+function readBlobAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('No se pudo leer una imagen de la factura.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function loadEntryInvoiceReferences(references, token) {
+  return Promise.all(references.map(async (reference) => {
+    const url = reference.url
+      ? resolveBackendAssetUrl(reference.url, config.public.backendHost)
+      : '';
+    let archivo = reference.archivo || '';
+    let isImage = archivo.startsWith('data:image/');
+    let loadError = '';
+
+    try {
+      if (url && !archivo.startsWith('data:')) {
+        const resolvedUrl = new URL(url);
+        const headers = {};
+        if (config.public.backendHost && resolvedUrl.origin === new URL(config.public.backendHost).origin) {
+          headers.Authorization = token;
+        }
+        const response = await fetch(resolvedUrl, { headers });
+        if (!response.ok) throw new Error(`No se pudo cargar la referencia (${response.status}).`);
+        const blob = await response.blob();
+        isImage = blob.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(resolvedUrl.pathname);
+        if (isImage) archivo = await readBlobAsDataUrl(blob);
+      }
+    } catch (error) {
+      loadError = error.message || 'No se pudo cargar esta imagen.';
+    }
+
+    return { ...reference, url, archivo, isImage, loadError };
+  }));
+}
+
 function restoreEntityImageUrls(template, references, backendHost) {
-  let html = references.reduce((currentHtml, reference, index) => {
-    if (!reference?.url) return currentHtml;
-    const url = resolveBackendAssetUrl(reference.url, backendHost);
-    return currentHtml.split(`__PACTUM_AUXILIARY_URL_${index + 1}__`).join(url);
+  const preparedReferences = references.map((reference) => ({
+    ...reference,
+    resolvedUrl: reference.url ? resolveBackendAssetUrl(reference.url, backendHost) : ''
+  }));
+  let html = preparedReferences.reduce((currentHtml, reference, index) => {
+    if (!reference.isImage || !reference.resolvedUrl) return currentHtml;
+    return currentHtml.split(`__PACTUM_AUXILIARY_URL_${index + 1}__`).join(reference.resolvedUrl);
   }, template);
 
-  const imageReferences = references.map((reference) => ({
-    ...reference,
-    resolvedUrl: reference?.url ? resolveBackendAssetUrl(reference.url, backendHost) : ''
-  })).filter((reference) => {
-    const path = String(reference.resolvedUrl || '').split('?')[0].toLowerCase();
-    return /\.(png|jpe?g|gif|webp)$/.test(path) || String(reference.archivo || '').startsWith('data:image/');
-  });
+  const imageReferences = preparedReferences.filter((reference) => reference.isImage && reference.resolvedUrl);
   const currentUrlSet = new Set(imageReferences.map((reference) => reference.resolvedUrl));
   const embeddedUrls = [...new Set(html.match(/https?:\/\/[^"'<>\\s]+?\.(?:png|jpe?g|gif|webp)(?:\?[^"'<>\\s]*)?/gi) || [])];
   const staleUrlsByDirectory = new Map();
@@ -829,10 +868,10 @@ function compileEntryInvoice(template, entradaLista, entries, entity, references
     return value == null ? '' : escapeInvoiceHtml(value);
   });
   const imageOrigins = new Set();
-  references.forEach((reference) => {
+  references.filter((reference) => reference.isImage && reference.url).forEach((reference) => {
     if (!reference.url) return;
     try {
-      imageOrigins.add(new URL(resolveBackendAssetUrl(reference.url, config.public.backendHost)).origin);
+      imageOrigins.add(new URL(reference.url).origin);
     } catch {
       // Invalid reference URLs are not added to the iframe's image policy.
     }
@@ -863,50 +902,63 @@ async function generateEntryInvoice(entradaLista) {
   isGeneratingEntryInvoice.value = true;
   try {
     const token = localStorage.getItem('token');
-    const entityResponse = await fetch(`${config.public.backendHost}/entidad/${entityId}`, {
-      headers: { Authorization: token, Accept: 'application/json' }
-    });
-    const entityData = await entityResponse.json();
-    if (!entityResponse.ok) {
-      throw new Error(entityData?.error || entityData?.message || `No se pudo cargar la entidad (${entityResponse.status}).`);
+    let entity = getRelatedEntity(entradaLista);
+    let attachments = Array.isArray(entity?.facturas_auxiliares) ? entity.facturas_auxiliares : [];
+    if (!attachments.length) {
+      const entityResponse = await fetch(`${config.public.backendHost}/entidad/${entityId}`, {
+        headers: { Authorization: token, Accept: 'application/json' }
+      });
+      const entityData = await entityResponse.json();
+      if (!entityResponse.ok) {
+        throw new Error(entityData?.error || entityData?.message || `No se pudo cargar la entidad (${entityResponse.status}).`);
+      }
+      entity = getEntityFromResponse(entityData);
+      attachments = Array.isArray(entity?.facturas_auxiliares) ? entity.facturas_auxiliares : [];
     }
-    const entity = getEntityFromResponse(entityData);
     if (!entity || typeof entity !== 'object') {
       throw new Error('La API no devolvió los datos de la entidad relacionada.');
     }
-    const attachments = Array.isArray(entity.facturas_auxiliares) ? entity.facturas_auxiliares : [];
     const templateReference = attachments.find(isHtmlInvoiceTemplate);
     if (!templateReference) {
       throw new Error('La entidad relacionada no tiene un modelo de factura HTML guardado.');
     }
 
     let template = '';
-    if (templateReference.url) {
-      const templateUrl = new URL(templateReference.url, config.public.backendHost || window.location.origin);
+    const storedTemplate = templateReference.archivo || '';
+    if (storedTemplate.startsWith('data:')) {
+      template = dataUriToText(storedTemplate);
+    }
+
+    let templateLoadError = null;
+    if (!template && templateReference.url) {
+      const templateUrl = new URL(resolveBackendAssetUrl(templateReference.url, config.public.backendHost));
       const templateHeaders = { Accept: 'text/html' };
       if (config.public.backendHost && templateUrl.origin === new URL(config.public.backendHost).origin) {
         templateHeaders.Authorization = token;
       }
-      const templateResponse = await fetch(templateUrl, {
-        headers: templateHeaders
-      });
-      if (!templateResponse.ok) {
-        throw new Error(`No se pudo cargar el modelo HTML (${templateResponse.status}).`);
+      const templateResponse = await fetch(templateUrl, { headers: templateHeaders });
+      if (templateResponse.ok) {
+        template = await templateResponse.text();
+      } else {
+        templateLoadError = new Error(`No se pudo cargar el modelo HTML (${templateResponse.status}).`);
       }
-      template = await templateResponse.text();
-    } else if (templateReference.archivo) {
-      template = templateReference.archivo.startsWith('data:')
-        ? dataUriToText(templateReference.archivo)
-        : dataUriToText(`data:text/html;base64,${templateReference.archivo}`);
     }
+
+    if (!template && storedTemplate) {
+      template = storedTemplate.startsWith('data:')
+        ? dataUriToText(storedTemplate)
+        : dataUriToText(`data:text/html;base64,${storedTemplate}`);
+    }
+    if (!template && templateLoadError) throw templateLoadError;
     if (!template.trim()) throw new Error('El modelo HTML de la entidad está vacío.');
 
-    const imageReferences = attachments.filter((reference) => !isHtmlInvoiceTemplate(reference));
+    const imageReferences = await loadEntryInvoiceReferences(
+      attachments.filter((reference) => !isHtmlInvoiceTemplate(reference)),
+      token
+    );
     template = restoreEntityImageUrls(template, imageReferences, config.public.backendHost);
     invoicePreviewHtml.value = compileEntryInvoice(template, entradaLista, entradaLista.entradas, entity, imageReferences);
     invoicePreviewTitle.value = `${entity.nombre || 'Entidad'} · EntradaLista #${entradaLista.id_entrada_lista}`;
-    const entryListId = String(entradaLista.id_entrada_lista || 'ejemplo').replace(/[^a-z0-9_-]+/gi, '-');
-    invoicePreviewFileName.value = `factura-entrada-lista-${entryListId}`;
     errorBanner.value = null;
   } catch (error) {
     console.error('Error al generar la factura de entrada:', error);
@@ -920,14 +972,21 @@ async function generateEntryInvoice(entradaLista) {
   }
 }
 
-function downloadEntryInvoice() {
-  const blob = new Blob([invoicePreviewHtml.value], { type: 'text/html;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `${invoicePreviewFileName.value}.html`;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function printEntryInvoice() {
+  invoicePrintError.value = '';
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    invoicePrintError.value = 'El navegador bloqueó la ventana de impresión. Permite ventanas emergentes e inténtalo de nuevo.';
+    return;
+  }
+
+  printWindow.addEventListener('load', () => {
+    printWindow.focus();
+    printWindow.print();
+  }, { once: true });
+  printWindow.document.open();
+  printWindow.document.write(invoicePreviewHtml.value);
+  printWindow.document.close();
 }
 
 // Maneja el evento `success` emitido por el modal: mostrar banner y recargar lista
