@@ -517,7 +517,7 @@ function abrirModalEntrada(item) {
 }
 
 function nuevaEntrada() {
-  selectedEntrada.value = null;
+  selectedEntrada.value = {};
   isViewing.value = false;
   showModal.value = true;
 }
