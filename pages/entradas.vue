@@ -7,16 +7,6 @@
       <MessageBanner :title="errorBanner.title" :description="errorBanner.description" :type="errorBanner.type"
         @close="errorBanner = null" class="pointer-events-auto" />
     </div>
-    <div v-if="showConfirmBanner" class="fixed top-24 left-1/2 transform -translate-x-1/2 z-[10000] w-full max-w-md px-4 pointer-events-auto">
-      <ConfirmBanner
-        :title="'¿Eliminar esta lista completa de entradas?'"
-        :description="'Se eliminarán todas las entradas agrupadas en esta lista. Esta acción no se puede deshacer.'"
-        :icon="deleteIcon"
-        type="warning"
-        @confirm="confirmDeleteEntradaLista"
-        @close="showConfirmBanner = false"
-      />
-    </div>
     <!-- Barra de búsqueda y filtros -->
     <div class="w-[95%] mx-auto px-4 py-4 md:py-4 mt-20 md:mt-0">
       <div class="bg-white rounded-lg shadow-md p-4">
@@ -111,13 +101,6 @@
     <div class="w-[95%] mx-auto px-4 py-4">
       <div class="flex justify-between items-center mb-4">
         <h2 class="text-2xl font-bold">Entradas</h2>
-        <button v-if="!isInvitado" @click="nuevaEntrada"
-          class="px-4 py-2 bg-primary text-neutral rounded-lg hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-primary flex items-center">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-          </svg>
-          Nueva Entrada
-        </button>
       </div>
       <p v-if="isLoading" class="rounded-lg bg-white p-6 text-center text-gray-600 shadow">Cargando listas de entradas...</p>
       <p v-else-if="!itemsData.length" class="rounded-lg bg-white p-6 text-center text-gray-600 shadow">No hay listas de entradas para mostrar.</p>
@@ -154,14 +137,6 @@
               >
                 {{ isGeneratingEntryInvoice ? 'Generando factura...' : 'Generar factura' }}
               </button>
-              <button
-                type="button"
-                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-                title="Eliminar la lista completa"
-                @click="eliminarEntradaLista(entradaLista)"
-              >
-                Eliminar lista completa
-              </button>
             </div>
           </header>
 
@@ -185,7 +160,7 @@
                   <td class="px-3 py-3 font-medium text-gray-900">{{ entrada.producto?.nombre || 'Producto' }}</td>
                   <td class="px-3 py-3">{{ entrada.producto?.codigo || '' }}</td>
                   <td class="px-3 py-3">{{ entrada.producto?.unidadMedida || '' }}</td>
-                  <td class="px-3 py-3 text-right">{{ entrada.cantidadEntrada }}</td>
+                  <td class="px-3 py-3 text-right">{{ formatGroupedNumber(entrada.cantidadEntradaDisplay) }}</td>
                   <td class="px-3 py-3 text-right">{{ formatEntryCost(entrada.costo ?? entrada.producto?.costo) }}</td>
                   <td class="px-3 py-3 text-right">{{ formatEntryCost(entrada.costo_usd ?? entrada.producto?.costo_usd) }}</td>
                   <td class="px-3 py-3 text-right font-medium">{{ formatEntryCost(Number(entrada.cantidadEntrada || 0) * Number(entrada.costo ?? entrada.producto?.costo ?? 0)) }}</td>
@@ -239,9 +214,7 @@
     <EntradaModal
       v-model="showModal"
       :entrada="selectedEntrada"
-      :is-viewing="isViewing"
-      :submitHandler="createEntrada"
-      @success="onEntradaSuccess"
+      :is-viewing="true"
     />
     <div v-if="invoicePreviewHtml" class="fixed inset-0 z-[10001] flex items-center justify-center bg-black/60 p-4">
       <section class="flex max-h-[95vh] w-full max-w-6xl flex-col rounded-lg bg-white p-5 shadow-xl">
@@ -272,13 +245,12 @@
 </template>
 
 <script setup>
-import { ref, h, onMounted, computed } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import Navbar from "@/components/Navbar.vue";
 import SeoMeta from '@/components/SeoMeta.vue';
 import MessageBanner from '@/components/MessageBanner.vue';
 import SelectSearch from '@/components/SelectSearch.vue';
 import SelectSearchAPI from '@/components/SelectSearchAPI.vue';
-import ConfirmBanner from '@/components/ConfirmBanner.vue';
 import EntradaModal from '../components/EntradaModal.vue';
 import * as XLSX from 'xlsx';
 
@@ -299,15 +271,10 @@ const contratos = ref([]);
 // Modal y estado
 const showModal = ref(false);
 const selectedEntrada = ref({});
-const isViewing = ref(false);
 const invoicePreviewHtml = ref('');
 const invoicePreviewTitle = ref('');
 const invoicePreviewFileName = ref('');
 const isGeneratingEntryInvoice = ref(false);
-
-// Variables para confirmación de eliminación
-const showConfirmBanner = ref(false);
-const entradaListaAEliminar = ref(null);
 
 // Paginación y datos
 const currentPage = ref(1);
@@ -321,6 +288,22 @@ const itemsData = ref([]);
 const errorBanner = ref(null);
 
 const config = useRuntimeConfig();
+const divisionFactor = ref(1);
+const divisionFactorLoaded = ref(false);
+
+function divideAndRoundUp(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number === 0) return 0;
+  return Math.ceil(number / divisionFactor.value);
+}
+
+function formatDividedNumber(value) {
+  return formatGroupedNumber(divideAndRoundUp(value));
+}
+
+function formatGroupedNumber(value) {
+  return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
 
 // Computed: determinar si el usuario actual es Invitado
 const isInvitado = computed(() => {
@@ -337,39 +320,6 @@ const isInvitado = computed(() => {
 });
 
 // Acciones de la tabla (solo ver)
-const deleteIcon = {
-  render() {
-    return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-5 w-5', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
-      h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16' })
-    ]);
-  }
-};
-
-const entradasActions = [
-  {
-    name: 'Generar factura',
-    icon: {
-      render() {
-        return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-5 w-5', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
-          h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' })
-        ]);
-      }
-    },
-    handler: generateEntryInvoice,
-    iconOnly: false,
-    buttonClass: 'px-3 py-1 bg-indigo-600 text-white rounded-md hover:bg-indigo-700',
-    visible: (item) => Boolean(getRelatedEntityId(item))
-  },
-  {
-    name: 'Eliminar',
-    icon: deleteIcon,
-    handler: eliminarEntradaLista,
-    iconOnly: false,
-    buttonClass: 'px-3 py-1 bg-danger text-neutral rounded-md hover:bg-danger/90',
-    visible: () => true
-  }
-];
-
 // Función para cargar contratos
 async function fetchContratos() {
   try {
@@ -393,6 +343,7 @@ async function fetchContratos() {
 
 // Función principal para obtener entradas
 async function fetchEntradas(page = 1) {
+  if (!divisionFactorLoaded.value) return;
   const token = localStorage.getItem('token');
 
   if (!token) {
@@ -466,15 +417,67 @@ async function fetchEntradas(page = 1) {
     }
 
     const data = await res.json();
-    itemsData.value = Array.isArray(data.data) ? data.data : [];
+    const lists = Array.isArray(data.data) ? data.data : [];
+    const dividedEntries = await applyEntryQuantityDivision(flattenEntradaLists(lists), token);
+    const quantityByEntryId = new Map(dividedEntries.map((entry) => [
+      String(entry.id_entrada),
+      entry.cantidadEntradaDisplay
+    ]));
+    itemsData.value = lists.map((entradaLista) => ({
+      ...entradaLista,
+      entradas: Array.isArray(entradaLista.entradas)
+        ? entradaLista.entradas.map((entrada) => ({
+            ...entrada,
+            cantidadEntradaDisplay: quantityByEntryId.get(String(entrada.id_entrada)) ??
+              divideAndRoundUp(entrada.cantidadEntrada)
+          }))
+        : entradaLista.entradas
+    }));
     totalItems.value = data.pagination?.total || 0;
     totalPages.value = data.pagination?.totalPages || 1;
     currentPage.value = data.pagination?.currentPage || 1;
   } catch (err) {
-    errorBanner.value = { title: 'Error', description: 'No se pudieron cargar las entradas', type: 'error' };
+    console.error('Error al cargar las entradas:', err);
+    errorBanner.value = {
+      title: 'Error',
+      description: err.message || 'No se pudieron cargar las entradas',
+      type: 'error'
+    };
   } finally {
     isLoading.value = false;
   }
+}
+
+function formatEntryCost(value) {
+  const cost = Number(value);
+  return Number.isFinite(cost) ? cost.toFixed(5) : '0.00000';
+}
+
+async function loadDivisionFactor() {
+  const token = localStorage.getItem('token');
+  const response = await fetch(`${config.public.backendHost}/config/json`, {
+    headers: {
+      ...(token ? { Authorization: token } : {}),
+      Accept: 'application/json'
+    }
+  });
+  if (!response.ok) {
+    throw new Error('No se pudo cargar el valor de división de la configuración.');
+  }
+
+  const data = await response.json();
+  if (data.valor_division == null) {
+    divisionFactor.value = 1;
+    divisionFactorLoaded.value = true;
+    return;
+  }
+
+  const configuredValue = Number(data.valor_division);
+  if (!Number.isInteger(configuredValue) || configuredValue < 1) {
+    throw new Error('El valor de división configurado debe ser un entero positivo igual o mayor que 1.');
+  }
+  divisionFactor.value = configuredValue;
+  divisionFactorLoaded.value = true;
 }
 
 function flattenEntradaLists(entradaLists) {
@@ -499,9 +502,108 @@ function flattenEntradaLists(entradaLists) {
   });
 }
 
-function formatEntryCost(value) {
-  const cost = Number(value);
-  return Number.isFinite(cost) ? cost.toFixed(5) : '0.00000';
+function getCurrentMonthDateRange() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const formatDate = (date) => (
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  );
+  return {
+    fecha_desde: formatDate(new Date(year, month, 1)),
+    fecha_hasta: formatDate(new Date(year, month + 1, 0))
+  };
+}
+
+async function fetchMonthlyEntryQuantity(productId, token, dateRange) {
+  let page = 1;
+  let totalPages = 1;
+  let totalQuantity = 0;
+
+  while (page <= totalPages) {
+    const response = await fetch(`${config.public.backendHost}/Entrada/filterEntradas/${page}/9999`, {
+      method: 'POST',
+      headers: {
+        Authorization: token,
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        id_producto: productId,
+        ...dateRange
+      })
+    });
+
+    if (response.status === 401) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      setTimeout(() => navigateTo('/'), 2000);
+      throw new Error('La sesión expiró. Inicia sesión nuevamente.');
+    }
+    if (response.status === 403) {
+      throw new Error('No tienes permisos para consultar las entradas mensuales del producto.');
+    }
+    if (!response.ok) {
+      const errorText = await response.text();
+      let errorMessage = errorText || `Error ${response.status}`;
+      try {
+        const errorData = JSON.parse(errorText);
+        errorMessage = errorData.error || errorData.message || errorMessage;
+      } catch (error) {
+        // Keep the response text for non-JSON API errors.
+      }
+      throw new Error(`No se pudieron cargar las entradas mensuales: ${errorMessage}`);
+    }
+
+    const data = await response.json();
+    if (!Array.isArray(data.data)) {
+      throw new Error('La respuesta de entradas mensuales no contiene una lista de entradas válida.');
+    }
+    totalQuantity += data.data.reduce((total, entry) => total + (Number(entry.cantidadEntrada) || 0), 0);
+    const reportedPages = Number(data.pagination?.totalPages);
+    if (Number.isFinite(reportedPages) && reportedPages > 0) {
+      totalPages = reportedPages;
+    } else if (data.data.length === 9999) {
+      totalPages = page + 1;
+    } else {
+      totalPages = page;
+    }
+    page += 1;
+  }
+
+  return totalQuantity;
+}
+
+async function applyEntryQuantityDivision(entries, token) {
+  const factor = divisionFactor.value;
+  const productIds = [...new Set(entries
+    .filter((entry) => Number(entry.cantidadEntrada) < factor)
+    .map((entry) => entry.id_producto ?? entry.producto?.id_producto)
+    .filter((id) => id !== null && id !== undefined && id !== '')
+    .map(Number)
+    .filter(Number.isInteger))];
+  const monthlyQuantities = new Map();
+  const dateRange = getCurrentMonthDateRange();
+
+  for (let index = 0; index < productIds.length; index += 5) {
+    const batch = productIds.slice(index, index + 5);
+    const quantities = await Promise.all(batch.map(async (productId) => ([
+      productId,
+      await fetchMonthlyEntryQuantity(productId, token, dateRange)
+    ])));
+    quantities.forEach(([productId, quantity]) => monthlyQuantities.set(String(productId), quantity));
+  }
+
+  return entries.map((entry) => {
+    const quantity = Number(entry.cantidadEntrada) || 0;
+    const productId = entry.id_producto ?? entry.producto?.id_producto;
+    const monthlyQuantity = productId == null ? null : monthlyQuantities.get(String(productId));
+    const quantityForDisplay = monthlyQuantity >= factor ? monthlyQuantity : quantity;
+    return {
+      ...entry,
+      cantidadEntradaDisplay: divideAndRoundUp(quantityForDisplay)
+    };
+  });
 }
 
 function formatInvoiceAmount(value) {
@@ -512,116 +614,7 @@ function formatInvoiceAmount(value) {
 // Funciones del modal
 function abrirModalEntrada(item) {
   selectedEntrada.value = { ...item };
-  isViewing.value = true;
   showModal.value = true;
-}
-
-function nuevaEntrada() {
-  selectedEntrada.value = null;
-  isViewing.value = false;
-  showModal.value = true;
-}
-
-function eliminarEntradaLista(entradaLista) {
-  entradaListaAEliminar.value = entradaLista;
-  showConfirmBanner.value = true;
-}
-
-async function confirmDeleteEntradaLista() {
-  if (!entradaListaAEliminar.value?.id_entrada_lista) return;
-  
-  try {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`${config.public.backendHost}/EntradaLista/deleteEntradaLista/${entradaListaAEliminar.value.id_entrada_lista}`, {
-      method: 'DELETE',
-      headers: { 'Authorization': token, 'Accept': 'application/json' }
-    });
-    
-    if (res.status === 401) {
-      errorBanner.value = {
-        title: 'Sesión Expirada',
-        description: 'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.',
-        type: 'warning'
-      };
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      setTimeout(() => {
-        navigateTo('/');
-      }, 3000);
-      return;
-    }
-    if (res.status === 403) {
-      errorBanner.value = {
-        title: 'Acceso Denegado',
-        description: 'No tienes permisos para realizar esta acción o acceder a esta información.',
-        type: 'error'
-      };
-      return;
-    }
-    
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const msg = Array.isArray(err.errors) ? err.errors.join('\n') : (err.error || 'No se pudo eliminar la lista de entradas');
-      errorBanner.value = { title: 'Error', description: msg, type: 'error' };
-      return;
-    }
-    
-    errorBanner.value = { title: 'Lista eliminada', description: 'La lista y sus entradas se eliminaron correctamente.', type: 'success' };
-    await fetchEntradas(currentPage.value);
-  } catch (e) {
-    errorBanner.value = { title: 'Error', description: 'Ocurrió un error al eliminar la lista de entradas.', type: 'error' };
-  } finally {
-    showConfirmBanner.value = false;
-    entradaListaAEliminar.value = null;
-  }
-}
-
-async function createEntrada(payload) {
-  try {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`${config.public.backendHost}/EntradaLista/createEntradaLista`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': token, 'Accept': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-
-    if (res.status === 401) {
-      errorBanner.value = { title: 'Sesión Expirada', description: 'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.', type: 'warning' };
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      setTimeout(() => { navigateTo('/'); }, 3000);
-      throw new Error('Sesión Expirada');
-    }
-    if (res.status === 403) {
-      errorBanner.value = { title: 'Acceso Denegado', description: 'No tienes permisos para realizar esta acción o acceder a esta información.', type: 'error' };
-      throw new Error('Acceso Denegado');
-    }
-
-    // Intentar parsear cuerpo de respuesta (si existe) para mostrar errores detallados
-    let responseData = null;
-    try { responseData = await res.json(); } catch (e) { responseData = null; }
-
-    if (!res.ok) {
-      let errorMessage = 'Error desconocido';
-      if (responseData && responseData.errors && Array.isArray(responseData.errors)) {
-        errorMessage = responseData.errors.join('\n• ');
-      } else if (responseData && typeof responseData.error === 'string') {
-        errorMessage = responseData.error;
-      } else if (responseData && (responseData.message || responseData.description)) {
-        errorMessage = responseData.message || responseData.description;
-      } else if (responseData) {
-        errorMessage = JSON.stringify(responseData);
-      }
-      errorBanner.value = { title: `Error ${res.status}`, description: errorMessage, type: 'error' };
-      throw new Error(errorMessage);
-    }
-
-    const created = responseData?.data ?? responseData;
-    return created || payload;
-  } catch (e) {
-    console.error('Error en createEntrada:', e);
-    throw e;
-  }
 }
 
 function getRelatedEntity(entry) {
@@ -930,20 +923,6 @@ function downloadEntryInvoice() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// Maneja el evento `success` emitido por el modal: mostrar banner y recargar lista
-async function onEntradaSuccess(payload) {
-  try {
-    errorBanner.value = { title: payload?.title || 'Entrada creada', description: payload?.description || '', type: 'success' };
-    // reset modal state
-    showModal.value = false;
-    selectedEntrada.value = {};
-    isViewing.value = false;
-    await fetchEntradas(currentPage.value);
-  } catch (e) {
-    console.error(e);
-  }
-}
-
 // Funciones de búsqueda y paginación
 const handleSearch = async () => {
   try {
@@ -1049,7 +1028,8 @@ async function exportToExcel() {
     const data = await response.json();
 
     // Mapear los datos a las columnas requeridas en el orden especificado (usar costo y costo_usd)
-    const exportData = flattenEntradaLists(data.data).map(item => {
+    const exportEntries = await applyEntryQuantityDivision(flattenEntradaLists(data.data), token);
+    const exportData = exportEntries.map(item => {
       const costoUnit = Number(item.costo != null ? item.costo : (item.producto?.costo || 0));
       const costoUsdUnit = Number(item.costo_usd != null ? item.costo_usd : (item.producto?.costo_usd || 0));
       const cantidadNum = Number(item.cantidadEntrada || 0);
@@ -1057,7 +1037,7 @@ async function exportToExcel() {
         'Producto': item.producto?.nombre || '',
         'Código': item.producto?.codigo || '',
         'Unidad': item.producto?.unidadMedida || '',
-        'Cantidad': item.cantidadEntrada,
+        'Cantidad': item.cantidadEntradaDisplay,
         'Costo Unitario': costoUnit.toFixed(5),
         'Costo USD': costoUsdUnit.toFixed(5),
         'Total': (cantidadNum * costoUnit).toFixed(5),
@@ -1081,7 +1061,7 @@ async function exportToExcel() {
     console.error('Error al exportar a Excel:', error);
     errorBanner.value = {
       title: 'Error',
-      description: 'Ocurrió un error al exportar los datos.',
+      description: error.message || 'Ocurrió un error al exportar los datos.',
       type: 'error'
     };
   }
@@ -1095,7 +1075,17 @@ onMounted(async () => {
     return;
   }
 
-  await fetchContratos();
-  await fetchEntradas();
+  try {
+    await loadDivisionFactor();
+    await fetchContratos();
+    await fetchEntradas();
+  } catch (error) {
+    console.error('Error al cargar la configuración de división:', error);
+    errorBanner.value = {
+      title: 'No se pudo cargar la configuración',
+      description: error.message || 'No se pudo determinar el valor de división.',
+      type: 'error'
+    };
+  }
 });
 </script>

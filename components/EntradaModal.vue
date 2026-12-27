@@ -68,7 +68,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block text-sm font-medium text-gray-700">Cantidad Entrada</label>
-              <p class="mt-1 text-sm text-gray-900">{{ entrada.cantidadEntrada }}</p>
+              <p class="mt-1 text-sm text-gray-900">{{ entrada.cantidadEntradaDisplay ?? entrada.cantidadEntrada }}</p>
             </div>
             <div>
               <label class="block text-sm font-medium text-gray-700">Costo</label>
