@@ -134,6 +134,11 @@ const Venta = sequelize.define("venta", {
       // Redondear a 5 decimales
       this.setDataValue('costo_venta_usd', Math.round(parseFloat(value || 0) * 100000) / 100000);
     }
+  },
+  suma_resta_venta: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0,
   }
 }, {
   timestamps: true,

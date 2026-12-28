@@ -4,6 +4,7 @@ const productoService = require('../services/productoService');
 const FacturaProducto = require('../models/factura_producto');
 const Entrada = require('../models/entrada');
 const Salida = require('../models/salida');
+const Venta = require('../models/venta');
 const sequelize = require('../helpers/database');
 const fs = require('fs');
 const path = require('path');
@@ -401,6 +402,9 @@ const createProducto = async (req, res) => {
         unidadMedida: createdProductWithGallery.unidadMedida,
         tipoProducto: createdProductWithGallery.tipoProducto,
         cantidadExistencia: createdProductWithGallery.cantidadExistencia,
+        resto_venta: createdProductWithGallery.resto_venta,
+        resto_salida: createdProductWithGallery.resto_salida,
+        resto_entrada: createdProductWithGallery.resto_entrada,
         garantia_dias: createdProductWithGallery.garantia_dias,
         foto: createdProductWithGallery.foto || null,
         galerias: createdProductWithGallery.galerias || []
@@ -833,11 +837,126 @@ const getProductoByCodigo = async (req, res) => {
     }
 };
 
+const updateSubsoftware = async (req, res) => {
+    const rawProductId = req.params.id_producto;
+    const { tipo, cantidad, id_tipo } = req.body || {};
+    const productId = /^\d+$/.test(rawProductId) ? Number(rawProductId) : NaN;
+    const movementId = typeof id_tipo === 'number' || (typeof id_tipo === 'string' && /^\d+$/.test(id_tipo))
+      ? Number(id_tipo)
+      : NaN;
+
+    if (!Number.isSafeInteger(productId) || productId <= 0) {
+      return res.status(400).json({ errors: ["id_producto debe ser un entero positivo"] });
+    }
+    if (!['venta', 'salida', 'entrada'].includes(tipo)) {
+      return res.status(400).json({ errors: ['tipo debe ser "venta", "salida" o "entrada"'] });
+    }
+    if (typeof cantidad !== 'number' || !Number.isFinite(cantidad) || cantidad < 0) {
+      return res.status(400).json({ errors: ['cantidad debe ser un número válido mayor o igual a 0'] });
+    }
+    if (!Number.isSafeInteger(movementId) || movementId <= 0) {
+      return res.status(400).json({ errors: ['id_tipo debe ser un entero positivo'] });
+    }
+
+    const movementConfig = {
+      venta: {
+        model: Venta,
+        idField: 'id_venta',
+        remainderField: 'resto_venta',
+        sumField: 'suma_resta_venta',
+      },
+      salida: {
+        model: Salida,
+        idField: 'id_salida',
+        remainderField: 'resto_salida',
+        sumField: 'suma_resta_salida',
+      },
+      entrada: {
+        model: Entrada,
+        idField: 'id_entrada',
+        remainderField: 'resto_entrada',
+        sumField: 'suma_resta_entrada',
+      },
+    }[tipo];
+
+    try {
+      const result = await sequelize.transaction(async (transaction) => {
+        const producto = await Producto.findByPk(productId, {
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!producto) {
+          const error = new Error('Producto no encontrado');
+          error.status = 404;
+          error.errors = [error.message];
+          throw error;
+        }
+
+        const movimiento = await movementConfig.model.findOne({
+          where: {
+            [movementConfig.idField]: movementId,
+            id_producto: productId,
+          },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (!movimiento) {
+          const error = new Error(`${tipo} no encontrada para el producto indicado`);
+          error.status = 404;
+          error.errors = [error.message];
+          throw error;
+        }
+
+        const cantidadDividida = cantidad / 10;
+        const parteDecimal = Number((cantidadDividida - Math.floor(cantidadDividida)).toFixed(12));
+        const restoActual = Number(producto.get(movementConfig.remainderField));
+        if (!Number.isFinite(restoActual)) {
+          throw new Error(`El resto almacenado para ${tipo} no es válido`);
+        }
+
+        const sumaResto = Number((restoActual + parteDecimal).toFixed(12));
+        const seCompletaUnidad = sumaResto >= 1;
+        const nuevoResto = seCompletaUnidad
+          ? Number((sumaResto - 1).toFixed(12))
+          : sumaResto;
+
+        await producto.update({
+          [movementConfig.remainderField]: nuevoResto,
+        }, { transaction });
+
+        if (seCompletaUnidad) {
+          await movimiento.update({
+            [movementConfig.sumField]: 1,
+          }, { transaction });
+        }
+
+        return {
+          id_producto: productId,
+          tipo,
+          id_tipo: movementId,
+          parte_decimal: parteDecimal,
+          [movementConfig.remainderField]: nuevoResto,
+          [movementConfig.sumField]: seCompletaUnidad
+            ? 1
+            : Number(movimiento.get(movementConfig.sumField)),
+        };
+      });
+
+      return res.status(200).json({ data: result });
+    } catch (error) {
+      console.error('Error al actualizar el resto del producto:', error);
+      return res.status(error.status || 500).json({
+        errors: error.errors || [error.message || 'Error al actualizar el resto del producto'],
+      });
+    }
+};
+
 module.exports = {
     getProductos,
     getProductoById,
     createProducto,
     updateProducto,
+    updateSubsoftware,
     deleteProducto,
     filterProductos,
     getProductoByCodigo,

@@ -71,6 +71,11 @@ const Entrada = sequelize.define("entrada", {
       isDate: true,
     },
   },
+  suma_resta_entrada: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0,
+  },
 }, {
   timestamps: true,
 });

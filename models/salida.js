@@ -69,6 +69,11 @@ const Salida = sequelize.define("salida", {
       this.setDataValue('costo_producto_cup', Math.round(parseFloat(value || 0) * 100000) / 100000);
     }
   },
+  suma_resta_salida: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0,
+  },
 }, {
   timestamps: true,
 });

@@ -801,4 +801,45 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  */
 router.post("/Producto/filterProductos/:page/:limit", productoController.filterProductos);
 
+/**
+ * @swagger
+ * /subsoftware/{id_producto}:
+ *   put:
+ *     tags: [Producto]
+ *     summary: Acumular el resto de una venta, entrada o salida
+ *     parameters:
+ *       - in: path
+ *         name: id_producto
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [tipo, cantidad, id_tipo]
+ *             properties:
+ *               tipo:
+ *                 type: string
+ *                 enum: [venta, salida, entrada]
+ *               cantidad:
+ *                 type: number
+ *                 format: double
+ *                 minimum: 0
+ *               id_tipo:
+ *                 type: integer
+ *     responses:
+ *       200:
+ *         description: Resto actualizado y suma_resta marcada si se completó una unidad.
+ *       400:
+ *         description: Parámetros inválidos.
+ *       404:
+ *         description: Producto o movimiento no encontrado.
+ *       500:
+ *         description: Error del servidor.
+ */
+router.put("/subsoftware/:id_producto", authenticate("Administrador", "Comercial"), productoController.updateSubsoftware);
+
 module.exports = router;

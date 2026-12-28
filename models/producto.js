@@ -130,6 +130,21 @@ const Producto = sequelize.define("producto", {
       this.setDataValue('cantidadExistencia', Math.round(parseFloat(value || 0) * 100) / 100);
     }
   },
+  resto_venta: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0,
+  },
+  resto_salida: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0,
+  },
+  resto_entrada: {
+    type: DataTypes.DOUBLE,
+    allowNull: false,
+    defaultValue: 0,
+  },
   garantia_dias: {
     type: DataTypes.INTEGER,
     allowNull: true,
