@@ -177,11 +177,6 @@
                     </div>
                   </td>
                 </tr>
-                <tr v-if="!entradaLista.entradas?.length">
-                  <td :colspan="isInvitado ? 8 : 9" class="px-3 py-5 text-center text-gray-500">
-                    Esta lista no contiene entradas.
-                  </td>
-                </tr>
               </tbody>
             </table>
           </div>
@@ -288,18 +283,7 @@ const itemsData = ref([]);
 const errorBanner = ref(null);
 
 const config = useRuntimeConfig();
-const divisionFactor = ref(1);
-const divisionFactorLoaded = ref(false);
-
-function divideAndRoundUp(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number === 0) return 0;
-  return Math.ceil(number / divisionFactor.value);
-}
-
-function formatDividedNumber(value) {
-  return formatGroupedNumber(divideAndRoundUp(value));
-}
+const entryQuantityDivisor = 10;
 
 function formatGroupedNumber(value) {
   return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -343,7 +327,6 @@ async function fetchContratos() {
 
 // Función principal para obtener entradas
 async function fetchEntradas(page = 1) {
-  if (!divisionFactorLoaded.value) return;
   const token = localStorage.getItem('token');
 
   if (!token) {
@@ -418,21 +401,21 @@ async function fetchEntradas(page = 1) {
 
     const data = await res.json();
     const lists = Array.isArray(data.data) ? data.data : [];
-    const dividedEntries = await applyEntryQuantityDivision(flattenEntradaLists(lists), token);
-    const quantityByEntryId = new Map(dividedEntries.map((entry) => [
-      String(entry.id_entrada),
-      entry.cantidadEntradaDisplay
-    ]));
-    itemsData.value = lists.map((entradaLista) => ({
-      ...entradaLista,
-      entradas: Array.isArray(entradaLista.entradas)
-        ? entradaLista.entradas.map((entrada) => ({
-            ...entrada,
-            cantidadEntradaDisplay: quantityByEntryId.get(String(entrada.id_entrada)) ??
-              divideAndRoundUp(entrada.cantidadEntrada)
-          }))
-        : entradaLista.entradas
-    }));
+    itemsData.value = lists
+      .map((entradaLista) => ({
+        ...entradaLista,
+        entradas: Array.isArray(entradaLista.entradas)
+          ? entradaLista.entradas
+            .map((entrada) => ({
+              ...entrada,
+              cantidadEntradaDisplay: getEntryQuantityForDisplay(entrada)
+            }))
+            .filter((entrada) => entrada.cantidadEntradaDisplay !== 0)
+          : []
+      }))
+      .filter((entradaLista) => (
+        entradaLista.entradas.length > 0
+      ));
     totalItems.value = data.pagination?.total || 0;
     totalPages.value = data.pagination?.totalPages || 1;
     currentPage.value = data.pagination?.currentPage || 1;
@@ -451,33 +434,6 @@ async function fetchEntradas(page = 1) {
 function formatEntryCost(value) {
   const cost = Number(value);
   return Number.isFinite(cost) ? cost.toFixed(5) : '0.00000';
-}
-
-async function loadDivisionFactor() {
-  const token = localStorage.getItem('token');
-  const response = await fetch(`${config.public.backendHost}/config/json`, {
-    headers: {
-      ...(token ? { Authorization: token } : {}),
-      Accept: 'application/json'
-    }
-  });
-  if (!response.ok) {
-    throw new Error('No se pudo cargar el valor de división de la configuración.');
-  }
-
-  const data = await response.json();
-  if (data.valor_division == null) {
-    divisionFactor.value = 1;
-    divisionFactorLoaded.value = true;
-    return;
-  }
-
-  const configuredValue = Number(data.valor_division);
-  if (!Number.isInteger(configuredValue) || configuredValue < 1) {
-    throw new Error('El valor de división configurado debe ser un entero positivo igual o mayor que 1.');
-  }
-  divisionFactor.value = configuredValue;
-  divisionFactorLoaded.value = true;
 }
 
 function flattenEntradaLists(entradaLists) {
@@ -502,108 +458,21 @@ function flattenEntradaLists(entradaLists) {
   });
 }
 
-function getCurrentMonthDateRange() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const formatDate = (date) => (
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  );
-  return {
-    fecha_desde: formatDate(new Date(year, month, 1)),
-    fecha_hasta: formatDate(new Date(year, month + 1, 0))
-  };
+function getEntryQuantityForDisplay(entry) {
+  const parsedQuantity = Number(entry.cantidadEntrada);
+  const parsedAdjustment = Number(entry.suma_resta_entrada);
+  const quantity = Number.isFinite(parsedQuantity) ? parsedQuantity : 0;
+  const adjustment = Number.isFinite(parsedAdjustment) ? parsedAdjustment : 0;
+  if (quantity > entryQuantityDivisor) return Math.trunc(quantity / entryQuantityDivisor);
+  if (quantity < entryQuantityDivisor) return Math.trunc(adjustment);
+  return quantity;
 }
 
-async function fetchMonthlyEntryQuantity(productId, token, dateRange) {
-  let page = 1;
-  let totalPages = 1;
-  let totalQuantity = 0;
-
-  while (page <= totalPages) {
-    const response = await fetch(`${config.public.backendHost}/Entrada/filterEntradas/${page}/9999`, {
-      method: 'POST',
-      headers: {
-        Authorization: token,
-        Accept: 'application/json',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        id_producto: productId,
-        ...dateRange
-      })
-    });
-
-    if (response.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      setTimeout(() => navigateTo('/'), 2000);
-      throw new Error('La sesión expiró. Inicia sesión nuevamente.');
-    }
-    if (response.status === 403) {
-      throw new Error('No tienes permisos para consultar las entradas mensuales del producto.');
-    }
-    if (!response.ok) {
-      const errorText = await response.text();
-      let errorMessage = errorText || `Error ${response.status}`;
-      try {
-        const errorData = JSON.parse(errorText);
-        errorMessage = errorData.error || errorData.message || errorMessage;
-      } catch (error) {
-        // Keep the response text for non-JSON API errors.
-      }
-      throw new Error(`No se pudieron cargar las entradas mensuales: ${errorMessage}`);
-    }
-
-    const data = await response.json();
-    if (!Array.isArray(data.data)) {
-      throw new Error('La respuesta de entradas mensuales no contiene una lista de entradas válida.');
-    }
-    totalQuantity += data.data.reduce((total, entry) => total + (Number(entry.cantidadEntrada) || 0), 0);
-    const reportedPages = Number(data.pagination?.totalPages);
-    if (Number.isFinite(reportedPages) && reportedPages > 0) {
-      totalPages = reportedPages;
-    } else if (data.data.length === 9999) {
-      totalPages = page + 1;
-    } else {
-      totalPages = page;
-    }
-    page += 1;
-  }
-
-  return totalQuantity;
-}
-
-async function applyEntryQuantityDivision(entries, token) {
-  const factor = divisionFactor.value;
-  const productIds = [...new Set(entries
-    .filter((entry) => Number(entry.cantidadEntrada) < factor)
-    .map((entry) => entry.id_producto ?? entry.producto?.id_producto)
-    .filter((id) => id !== null && id !== undefined && id !== '')
-    .map(Number)
-    .filter(Number.isInteger))];
-  const monthlyQuantities = new Map();
-  const dateRange = getCurrentMonthDateRange();
-
-  for (let index = 0; index < productIds.length; index += 5) {
-    const batch = productIds.slice(index, index + 5);
-    const quantities = await Promise.all(batch.map(async (productId) => ([
-      productId,
-      await fetchMonthlyEntryQuantity(productId, token, dateRange)
-    ])));
-    quantities.forEach(([productId, quantity]) => monthlyQuantities.set(String(productId), quantity));
-  }
-
-  return entries.map((entry) => {
-    const quantity = Number(entry.cantidadEntrada) || 0;
-    const productId = entry.id_producto ?? entry.producto?.id_producto;
-    const monthlyQuantity = productId == null ? null : monthlyQuantities.get(String(productId));
-    const quantityForDisplay = monthlyQuantity >= factor ? monthlyQuantity : quantity;
-    return {
-      ...entry,
-      cantidadEntradaDisplay: divideAndRoundUp(quantityForDisplay)
-    };
-  });
+function applyEntryQuantityDivision(entries) {
+  return entries.map((entry) => ({
+    ...entry,
+    cantidadEntradaDisplay: getEntryQuantityForDisplay(entry)
+  }));
 }
 
 function formatInvoiceAmount(value) {
@@ -1028,7 +897,8 @@ async function exportToExcel() {
     const data = await response.json();
 
     // Mapear los datos a las columnas requeridas en el orden especificado (usar costo y costo_usd)
-    const exportEntries = await applyEntryQuantityDivision(flattenEntradaLists(data.data), token);
+    const exportEntries = applyEntryQuantityDivision(flattenEntradaLists(data.data))
+      .filter((entry) => entry.cantidadEntradaDisplay !== 0);
     const exportData = exportEntries.map(item => {
       const costoUnit = Number(item.costo != null ? item.costo : (item.producto?.costo || 0));
       const costoUsdUnit = Number(item.costo_usd != null ? item.costo_usd : (item.producto?.costo_usd || 0));
@@ -1076,14 +946,13 @@ onMounted(async () => {
   }
 
   try {
-    await loadDivisionFactor();
     await fetchContratos();
     await fetchEntradas();
   } catch (error) {
-    console.error('Error al cargar la configuración de división:', error);
+    console.error('Error al cargar las entradas:', error);
     errorBanner.value = {
-      title: 'No se pudo cargar la configuración',
-      description: error.message || 'No se pudo determinar el valor de división.',
+      title: 'No se pudieron cargar las entradas',
+      description: error.message || 'No se pudieron cargar las entradas.',
       type: 'error'
     };
   }
