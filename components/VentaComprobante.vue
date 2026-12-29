@@ -45,7 +45,7 @@
 									<div>{{ it.nombre }}</div>
 								</td>
 								<td class="py-2 px-0 text-center">
-									{{ formatQty(it.cantidad) }}
+									{{ formatQty(it.cantidad) }}<span v-if="it.cantidadMayorista > 0 && it.cantidad >= it.cantidadMayorista"> ({{ Math.floor(it.cantidad / it.cantidadMayorista) }})</span>
 								</td>
 								<td class="py-2 px-0 text-right">
 									{{ formatMoney(it.cantidad * it.precio) }}
@@ -164,6 +164,7 @@ const processedItems = computed(() => {
 		const nombre = productNameFrom(prod) || (typeof nombreFromTop === 'string' ? nombreFromTop : null) || '-';
 
 		const cantidad = Number(it.cantidad ?? it.qty ?? it.cant ?? it.quantity ?? it.unidades ?? 0);
+		const cantidadMayorista = Number(it.cantidad_mayorista ?? prod?.cantidad_mayorista ?? 0);
 
 		const precio = Number(
 			it.precio ?? it.precio_cobrado ?? it.precio_unitario ?? it.price ?? (prod && (prod.precio ?? prod.price)) ?? 0
@@ -178,7 +179,7 @@ const processedItems = computed(() => {
 
 		console.log('Procesando item:', it.nombre, 'garantiaDias final:', garantiaDias, 'prod:', prod);
 
-		return { original: it, nombre, cantidad, precio, garantiaDias };
+		return { original: it, nombre, cantidad, cantidadMayorista, precio, garantiaDias };
 	});
 });
 

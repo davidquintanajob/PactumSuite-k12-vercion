@@ -104,7 +104,11 @@
                   <!-- Cantidad -->
                   <div class="min-w-[70px]">
                     <label class="block text-xs text-gray-600 mb-1">Cant.</label>
-                    <input type="number" v-model.number="item.cantidad" :disabled="isViewMode" min="1" class="w-full px-2 py-1 rounded border text-center text-sm" />
+                    <input type="number" :value="item.cantidad" @input="onManualCantidadInput($event, item)" :disabled="isViewMode" min="1" class="w-full px-2 py-1 rounded border text-center text-sm" />
+                  </div>
+                  <div v-if="Number(item.productoObj?.cantidad_mayorista || 0) > 1" class="min-w-[85px]">
+                    <label class="block text-xs text-gray-600 mb-1">Paquetes</label>
+                    <input type="number" :value="item.cantidadPaquetes" @input="onMayoristaCantidadInput($event, item)" :disabled="isViewMode" min="1" step="any" class="w-full px-2 py-1 rounded border text-center text-sm" />
                   </div>
                   
                   <!-- Precio Cobrado -->
@@ -158,7 +162,11 @@
                 <div class="grid grid-cols-2 gap-2 mb-2">
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Cantidad</label>
-                    <input type="number" v-model.number="item.cantidad" :disabled="isViewMode" min="1" class="w-full px-2 py-1 rounded border text-center text-sm" />
+                    <input type="number" :value="item.cantidad" @input="onManualCantidadInput($event, item)" :disabled="isViewMode" min="1" class="w-full px-2 py-1 rounded border text-center text-sm" />
+                  </div>
+                  <div v-if="Number(item.productoObj?.cantidad_mayorista || 0) > 1">
+                    <label class="block text-xs text-gray-600 mb-1">Paquetes</label>
+                    <input type="number" :value="item.cantidadPaquetes" @input="onMayoristaCantidadInput($event, item)" :disabled="isViewMode" min="1" step="any" class="w-full px-2 py-1 rounded border text-center text-sm" />
                   </div>
                   <div>
                     <label class="block text-xs text-gray-600 mb-1">Precio</label>
@@ -573,6 +581,7 @@ function newItem() {
     _id: `${Date.now()}_${Math.random().toString(36).slice(2,8)}`,
     id_producto: '',
     cantidad: 1,
+    cantidadPaquetes: 1,
     costo_venta: 0,
     precio_original_venta: 0,
     precio_cobrado: 0,
@@ -648,18 +657,40 @@ function onProductoSeleccionado(p, idx) {
       ventas.value[idx].initialLabel = '';
       ventas.value[idx].precio_cobrado = 0;
       ventas.value[idx].productoObj = null;
+      ventas.value[idx].cantidadPaquetes = 1;
     }
     return;
   }
   ventas.value[idx].id_producto = p.id_producto || p.id_producto;
   ventas.value[idx].initialLabel = p.nombre || p.label || '';
   ventas.value[idx].productoObj = p;
+  const cantidadMayorista = Number(p.cantidad_mayorista);
+  if (Number.isFinite(cantidadMayorista) && cantidadMayorista > 1) {
+    ventas.value[idx].cantidadPaquetes = 1;
+    ventas.value[idx].cantidad = cantidadMayorista;
+  } else {
+    ventas.value[idx].cantidadPaquetes = 1;
+  }
   const precio = p.precio ?? p.precio_cobrado ?? p.precioVenta ?? null;
   if (precio != null) ventas.value[idx].precio_cobrado = Number(precio) || 0;
   // Si se seleccionó en el último elemento, agregar automáticamente otro elemento
   if (idx === ventas.value.length - 1) {
     addVenta();
   }
+}
+
+function onMayoristaCantidadInput(event, item) {
+  const valor = event.target.value;
+  const cantidadPaquetes = valor === '' ? '' : Number(valor);
+  const cantidadMayorista = Number(item.productoObj?.cantidad_mayorista);
+  item.cantidadPaquetes = cantidadPaquetes === '' || Number.isFinite(cantidadPaquetes) ? cantidadPaquetes : '';
+  item.cantidad = Number(item.cantidadPaquetes || 0) * cantidadMayorista;
+}
+
+function onManualCantidadInput(event, item) {
+  const valor = event.target.value;
+  item.cantidad = valor === '' ? '' : Number(valor);
+  item.cantidadPaquetes = '';
 }
 
 function getItemImageSrc(item) {
@@ -1011,7 +1042,7 @@ async function completeCreatedSale(pendingSale) {
 
   const localVentas = itemsToSend.map((v) => {
     const prodObj = v.productoObj || v.producto || null;
-    const producto = prodObj ? { nombre: prodObj.nombre || prodObj.name || '', codigo: prodObj.codigo || '', precio: prodObj.precio ?? prodObj.price, garantiaDias: prodObj.garantia_dias ?? prodObj.garantiaDias ?? prodObj.garantia ?? 0 } : { nombre: v.initialLabel || '' };
+    const producto = prodObj ? { nombre: prodObj.nombre || prodObj.name || '', codigo: prodObj.codigo || '', precio: prodObj.precio ?? prodObj.price, garantiaDias: prodObj.garantia_dias ?? prodObj.garantiaDias ?? prodObj.garantia ?? 0, cantidad_mayorista: prodObj.cantidad_mayorista } : { nombre: v.initialLabel || '' };
     return Object.assign({}, v, { producto });
   });
   const previewData = {
@@ -1034,7 +1065,11 @@ function createPrintWindowFromData(data) {
   const total = flatVentas.reduce((acc, v) => acc + (Number(v.precio_cobrado)||0) * (Number(v.cantidad)||0), 0);
   const contentRows = flatVentas.map(v => {
     const nombre = (v.producto && (v.producto.nombre)) || (v.servicio && v.servicio.nombre) || v.nombre || '---';
-    const cantidad = v.cantidad || 0;
+    const cantidadMayorista = Number(v.producto?.cantidad_mayorista ?? v.producto_detalle?.cantidad_mayorista ?? 0);
+    const cantidadVendida = Number(v.cantidad || 0);
+    const cantidad = cantidadMayorista > 0 && cantidadVendida >= cantidadMayorista
+      ? `${cantidadVendida} (${Math.floor(cantidadVendida / cantidadMayorista)})`
+      : cantidadVendida;
     const precio = formatMoney(v.precio_cobrado);
     const totalRow = formatMoney((Number(v.precio_cobrado)||0) * (Number(v.cantidad)||0));
     return `<tr class="border-b"><td class="py-2">${nombre}</td><td class="py-2 text-right">${cantidad}</td><td class="py-2 text-right">${precio}</td><td class="py-2 text-right">${totalRow}</td></tr>`;
@@ -1166,6 +1201,10 @@ async function submit() {
     for (const v of itemsToSend) {
       if (Number(v.cantidad) < 0 || Number(v.precio_cobrado) < 0) {
         errorBanner.value = { title: 'Error', description: 'Cantidad y Precio Cobrado deben ser >= 0 en cada elemento.', type: 'error' };
+        return;
+      }
+      if (Number(v.productoObj?.cantidad_mayorista) > 1 && v.cantidadPaquetes !== '' && Number(v.cantidadPaquetes) <= 0) {
+        errorBanner.value = { title: 'Error', description: 'La cantidad de paquetes debe ser mayor que 0.', type: 'error' };
         return;
       }
       // Validate cantidad_pagada_transferencia_cup per item if in split payment mode
@@ -1420,6 +1459,9 @@ watch(() => props.modelValue, (val) => {
         id_venta: v.id_venta,
         id_producto: v.id_producto || (v.producto && v.producto.id_producto) || '',
         cantidad: v.cantidad || 1,
+        cantidadPaquetes: Number(v.producto?.cantidad_mayorista) > 1
+          ? Number(v.cantidad || 1) / Number(v.producto.cantidad_mayorista)
+          : 1,
         costo_venta: v.costo_venta || 0,
         precio_original_venta: v.precio_original_venta || 0,
         precio_cobrado: Number(v.precio_cobrado) || 0,

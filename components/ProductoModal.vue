@@ -102,6 +102,13 @@
               class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
               placeholder="Ingrese los días de garantía" />
           </div>
+          <!-- Cantidad mayorista -->
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Cantidad mayorista</label>
+            <input v-model.number="formData.cantidad_mayorista" type="number" min="0" step="any" required :readonly="isViewing" :disabled="isViewing || isLoading"
+              class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="Ingrese la cantidad mayorista" />
+          </div>
             <!-- Foto (drag & drop) -->
             <div>
               <label class="block text-sm font-medium text-gray-700 mb-1">Foto</label>
@@ -284,6 +291,7 @@ const formData = ref({
   unidadMedida: '',
   tipoProducto: '',
   garantia_dias: 0,
+  cantidad_mayorista: 1,
   cantidadExistencia: 0,
   costo: 0,
   precio_usd: '',
@@ -356,6 +364,7 @@ watch(() => props.producto, (producto) => {
       unidadMedida: producto.unidadMedida || '',
       tipoProducto: producto.tipoProducto || '',
       garantia_dias: producto.garantia_dias !== undefined && producto.garantia_dias !== null ? Number(producto.garantia_dias) : 0,
+      cantidad_mayorista: producto.cantidad_mayorista !== undefined && producto.cantidad_mayorista !== null ? Number(producto.cantidad_mayorista) : 1,
       cantidadExistencia: producto.cantidadExistencia || 0,
       costo: producto.costo || 0,
       precio_usd: producto.precio_usd !== undefined && producto.precio_usd !== null ? String(producto.precio_usd) : '',
@@ -391,6 +400,8 @@ watch(() => props.producto, (producto) => {
       nota: '',
       unidadMedida: '',
       tipoProducto: '',
+      garantia_dias: 0,
+      cantidad_mayorista: 1,
       cantidadExistencia: 0,
       costo: 0,
       precio_usd: '',
@@ -501,6 +512,11 @@ const handleSubmit = async () => {
     errorMsg.value = 'Los campos ' + missingFields.join(', ') + ' son obligatorios.';
     return;
   }
+  const cantidadMayorista = Number(formData.value.cantidad_mayorista);
+  if (!Number.isFinite(cantidadMayorista) || cantidadMayorista <= 0) {
+    errorMsg.value = 'La cantidad mayorista debe ser un número mayor que 0.';
+    return;
+  }
 
   // Activar estado de carga
   isLoading.value = true;
@@ -517,6 +533,7 @@ const handleSubmit = async () => {
         nota: formData.value.nota,
         unidadMedida: formData.value.unidadMedida,
         tipoProducto: formData.value.tipoProducto,
+        cantidad_mayorista: cantidadMayorista,
         cantidadExistencia: props.isEditing ? Number(formData.value.cantidadExistencia) : 0
       };
       // Incluir precio y costo solo si el usuario ingresó valores válidos
