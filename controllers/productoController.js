@@ -123,6 +123,15 @@ const formatProductosResponse = (productos) => {
   return productos.map(formatProductoResponse);
 };
 
+const validateCantidadMayorista = (value, errors) => {
+  if (value === undefined || value === null) return value;
+  if ((typeof value !== 'number' && typeof value !== 'string') || !Number.isFinite(Number(value)) || Number(value) <= 0) {
+    errors.push("La cantidad mayorista debe ser un número válido mayor que 0 o null");
+    return undefined;
+  }
+  return Number(value);
+};
+
 /**
  * Obtener todos los productos
  */
@@ -167,8 +176,9 @@ const getProductoById = async (req, res) => {
  * Crear un nuevo producto
  */
 const createProducto = async (req, res) => {
-  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia, garantia_dias, galerias } = req.body;
+  const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, cantidadExistencia, garantia_dias, cantidad_mayorista, galerias } = req.body;
   const errors = [];
+  const cantidadMayorista = validateCantidadMayorista(cantidad_mayorista, errors);
 
   // Validar campos requeridos
   if (!codigo || !nombre || precio === undefined || costo === undefined || precio_usd === undefined || costo_usd === undefined || !unidadMedida || !tipoProducto) {
@@ -351,7 +361,8 @@ const createProducto = async (req, res) => {
     unidadMedida,
     tipoProducto,
     cantidadExistencia: 0.00, // Siempre 0.00 al crear, ignorar si se proporciona
-    garantia_dias: garantia_dias
+    garantia_dias: garantia_dias,
+    cantidad_mayorista: cantidadMayorista === undefined ? null : cantidadMayorista,
   };
   // Crear producto dentro de una transacción: crear registro DB, luego guardar imagen (si viene)
   const fotoBase64 = req.body.foto; // opcional
@@ -406,6 +417,7 @@ const createProducto = async (req, res) => {
         resto_salida: createdProductWithGallery.resto_salida,
         resto_entrada: createdProductWithGallery.resto_entrada,
         garantia_dias: createdProductWithGallery.garantia_dias,
+        cantidad_mayorista: createdProductWithGallery.cantidad_mayorista,
         foto: createdProductWithGallery.foto || null,
         galerias: createdProductWithGallery.galerias || []
       }
@@ -431,13 +443,14 @@ const createProducto = async (req, res) => {
  */
 const updateProducto = async (req, res) => {
     const { id } = req.params;
-    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, garantia_dias, galerias } = req.body;
+    const { codigo, nombre, precio, costo, precio_usd, costo_usd, precio_inspectores_cup, nota, unidadMedida, tipoProducto, garantia_dias, cantidad_mayorista, galerias } = req.body;
     const errors = [];
+    const cantidadMayorista = validateCantidadMayorista(cantidad_mayorista, errors);
 
     // Validar que se proporcione al menos un campo para actualizar (cantidadExistencia se ignora)
-    if (!codigo && !nombre && precio === undefined && costo === undefined && costo_usd === undefined && precio_inspectores_cup === undefined && nota === undefined && unidadMedida === undefined && tipoProducto === undefined && garantia_dias === undefined && galerias === undefined && req.body.foto === undefined) {
+    if (!codigo && !nombre && precio === undefined && costo === undefined && costo_usd === undefined && precio_inspectores_cup === undefined && nota === undefined && unidadMedida === undefined && tipoProducto === undefined && garantia_dias === undefined && cantidad_mayorista === undefined && galerias === undefined && req.body.foto === undefined) {
       return res.status(400).json({
-        errors: ["Se debe proporcionar al menos un campo para actualizar: codigo, nombre, precio, costo, nota, unidadMedida, tipoProducto, garantia_dias, foto o galerias"]
+        errors: ["Se debe proporcionar al menos un campo para actualizar: codigo, nombre, precio, costo, nota, unidadMedida, tipoProducto, garantia_dias, cantidad_mayorista, foto o galerias"]
       });
     }
 
@@ -636,6 +649,10 @@ const updateProducto = async (req, res) => {
 
       if (garantia_dias !== undefined) {
         updatedProductoData.garantia_dias = garantia_dias;
+      }
+
+      if (cantidad_mayorista !== undefined) {
+        updatedProductoData.cantidad_mayorista = cantidadMayorista;
       }
 
       // Manejar foto si viene en el body (formato base64 data URI)

@@ -85,6 +85,12 @@ const authenticate = require("../helpers/authenticate");
  *                 type: integer
  *                 description: Días de garantía del producto
  *                 example: 365
+ *               cantidad_mayorista:
+ *                 type: number
+ *                 format: double
+ *                 nullable: true
+ *                 description: Cantidad mayorista opcional; si se indica debe ser mayor que 0
+ *                 example: 10
  *               galerias:
  *                 type: array
  *                 items:
@@ -103,6 +109,7 @@ const authenticate = require("../helpers/authenticate");
  *             unidadMedida: "unidad"
  *             tipoProducto: "Electrónica"
  *             garantia_dias: 365
+ *             cantidad_mayorista: 10
  *             galerias:
  *               - "data:image/png;base64,iVBORw0KGgo..."
  *               - "data:image/jpeg;base64,/9j/4AAQSk..."
@@ -154,6 +161,11 @@ const authenticate = require("../helpers/authenticate");
  *                     garantia_dias:
  *                       type: integer
  *                       example: 365
+ *                     cantidad_mayorista:
+ *                       type: number
+ *                       format: double
+ *                       nullable: true
+ *                       example: 10
  *       400:
  *         description: Datos de entrada inválidos o código duplicado.
  *         content:
@@ -228,6 +240,11 @@ router.post("/Producto/createProducto", authenticate("Administrador", "Comercial
  *                   garantia_dias:
  *                     type: integer
  *                     description: Días de garantía del producto
+ *                   cantidad_mayorista:
+ *                     type: number
+ *                     format: double
+ *                     nullable: true
+ *                     description: Cantidad mayorista opcional
  *                   createdAt:
  *                     type: string
  *                     format: date-time
@@ -298,6 +315,11 @@ router.get("/Producto", productoController.getProductos);
  *                 unidadMedida:
  *                   type: string
  *                   description: Unidad de medida del producto.
+ *                 cantidad_mayorista:
+ *                   type: number
+ *                   format: double
+ *                   nullable: true
+ *                   description: Cantidad mayorista opcional
  *       404:
  *         description: Producto no encontrado.
  *       500:
@@ -361,6 +383,11 @@ router.get("/Producto/:id", authenticate("Administrador", "Comercial"), producto
  *                 unidadMedida:
  *                   type: string
  *                   description: Unidad de medida del producto.
+ *                 cantidad_mayorista:
+ *                   type: number
+ *                   format: double
+ *                   nullable: true
+ *                   description: Cantidad mayorista opcional
  *       404:
  *         description: Producto no encontrado.
  *       500:
@@ -433,6 +460,12 @@ router.get("/Producto/codigo/:codigo", authenticate(), productoController.getPro
  *                 format: double
  *                 description: Cantidad en existencia del producto
  *                 example: 50
+ *               cantidad_mayorista:
+ *                 type: number
+ *                 format: double
+ *                 nullable: true
+ *                 description: Cantidad mayorista; enviar null para quitarla
+ *                 example: 10
  *               galerias:
  *                 type: array
  *                 items:
@@ -449,6 +482,7 @@ router.get("/Producto/codigo/:codigo", authenticate(), productoController.getPro
  *             nota: "Producto actualizado con nueva garantía"
  *             unidadMedida: "unidad"
  *             cantidadExistencia: 50
+ *             cantidad_mayorista: 10
  *             galerias:
  *               - "data:image/png;base64,iVBORw0KGgo..."
  *               - "data:image/jpeg;base64,/9j/4AAQSk..."
@@ -492,6 +526,11 @@ router.get("/Producto/codigo/:codigo", authenticate(), productoController.getPro
  *                 unidadMedida:
  *                   type: string
  *                   description: Unidad de medida del producto.
+ *                 cantidad_mayorista:
+ *                   type: number
+ *                   format: double
+ *                   nullable: true
+ *                   description: Cantidad mayorista opcional
  *       400:
  *         description: Datos de entrada inválidos o código duplicado.
  *         content:
@@ -570,7 +609,7 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  *   post:
  *     tags: [Producto]
  *     summary: Filtrar productos por múltiples criterios con paginación
- *     description: Permite filtrar productos por código, nombre, tipo de producto, precio, costo, cantidad de existencia y/o nota con paginación.
+ *     description: Permite filtrar productos por código, nombre, tipo de producto, precio, costo, cantidad de existencia, cantidad mayorista y/o nota con paginación.
  *     security:
  *       - bearerAuth: []
  *     parameters:
@@ -677,6 +716,18 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  *                     format: double
  *                     description: Cantidad máxima de existencia
  *                     example: 100
+ *               cantidad_mayorista:
+ *                 type: object
+ *                 description: Rango de cantidad mayorista (solo productos con valor asignado).
+ *                 properties:
+ *                   min:
+ *                     type: number
+ *                     format: double
+ *                     example: 1
+ *                   max:
+ *                     type: number
+ *                     format: double
+ *                     example: 100
  *               nota:
  *                 type: string
  *                 description: Nota del producto para filtrar (búsqueda case-insensitive).
@@ -699,6 +750,9 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  *                 max: 1500
  *               cantidadExistencia:
  *                 min: 0
+ *                 max: 100
+ *               cantidad_mayorista:
+ *                 min: 1
  *                 max: 100
  *               nota: "garantía"
  *     responses:
@@ -749,6 +803,11 @@ router.delete("/Producto/deleteProducto/:id", authenticate("Administrador", "Com
  *                       unidadMedida:
  *                         type: string
  *                         description: Unidad de medida del producto.
+ *                       cantidad_mayorista:
+ *                         type: number
+ *                         format: double
+ *                         nullable: true
+ *                         description: Cantidad mayorista opcional
  *                       createdAt:
  *                         type: string
  *                         format: date-time

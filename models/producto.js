@@ -150,6 +150,18 @@ const Producto = sequelize.define("producto", {
     allowNull: true,
     defaultValue: 0,
   },
+  cantidad_mayorista: {
+    type: DataTypes.DOUBLE,
+    allowNull: true,
+    defaultValue: null,
+    validate: {
+      greaterThanZero(value) {
+        if (value !== null && value !== undefined && (!Number.isFinite(Number(value)) || Number(value) <= 0)) {
+          throw new Error('La cantidad mayorista debe ser mayor que 0');
+        }
+      },
+    },
+  },
 }, {
   timestamps: true,
 });

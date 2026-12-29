@@ -143,6 +143,9 @@ const deleteProducto = async (id) => {
  * @param {Object} [filters.cantidadExistencia] - Rango de cantidad de existencia para filtrar
  * @param {number} [filters.cantidadExistencia.min] - Cantidad mínima
  * @param {number} [filters.cantidadExistencia.max] - Cantidad máxima
+ * @param {Object} [filters.cantidad_mayorista] - Rango de cantidad mayorista para filtrar
+ * @param {number} [filters.cantidad_mayorista.min] - Cantidad mayorista mínima
+ * @param {number} [filters.cantidad_mayorista.max] - Cantidad mayorista máxima
  * @param {Object} [filters.costo] - Rango de costos para filtrar
  * @param {number} [filters.costo.min] - Costo mínimo
  * @param {number} [filters.costo.max] - Costo máximo
@@ -207,6 +210,16 @@ const filterProductos = async (filters, page = 1, limit = 10) => {
       }
       if (filters.cantidadExistencia.max !== undefined) {
         whereClause.cantidadExistencia = { ...whereClause.cantidadExistencia, [Op.lte]: filters.cantidadExistencia.max };
+      }
+    }
+
+    // Filtrar por cantidad_mayorista
+    if (filters.cantidad_mayorista) {
+      if (filters.cantidad_mayorista.min !== undefined) {
+        whereClause.cantidad_mayorista = { ...whereClause.cantidad_mayorista, [Op.gte]: filters.cantidad_mayorista.min };
+      }
+      if (filters.cantidad_mayorista.max !== undefined) {
+        whereClause.cantidad_mayorista = { ...whereClause.cantidad_mayorista, [Op.lte]: filters.cantidad_mayorista.max };
       }
     }
 
