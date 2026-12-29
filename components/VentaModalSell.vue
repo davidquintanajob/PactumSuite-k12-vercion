@@ -4,7 +4,7 @@
     <div v-if="isSubmitting" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
       <div class="bg-white rounded-lg p-8 shadow-xl flex flex-col items-center gap-4">
         <div class="w-12 h-12 border-4 border-gray-200 border-t-primary rounded-full animate-spin"></div>
-        <p class="text-gray-700 font-medium">Procesando, espere...</p>
+        <p class="text-gray-700 font-medium">{{ loadingBanner?.description || 'Procesando, espere...' }}</p>
       </div>
     </div>
     <div :class="['bg-white rounded-lg p-6 w-full max-w-7xl max-h-[80vh] overflow-y-auto', isSubmitting && 'pointer-events-none opacity-50']">
@@ -17,7 +17,7 @@
         </button>
       </div>
 
-      <teleport to="body" v-if="errorBanner || loadingBanner">
+      <teleport to="body" v-if="errorBanner || (loadingBanner && !isSubmitting)">
         <div class="fixed inset-0 z-[9999] flex items-center justify-center pointer-events-none">
           <MessageBanner
             v-if="errorBanner"
@@ -68,7 +68,7 @@
       <div v-if="isSubmitting" class="absolute inset-0 bg-white bg-opacity-60 z-50 flex items-center justify-center">
         <div class="text-center">
           <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-12 w-12 mb-4"></div>
-          <div class="text-sm text-gray-700">Enviando datos...</div>
+          <div class="text-sm text-gray-700">{{ loadingBanner?.description || 'Enviando datos...' }}</div>
         </div>
       </div>
 
@@ -263,7 +263,7 @@
 
         <div class="flex justify-end gap-3">
           <button @click="close" :disabled="isSubmitting" class="px-4 py-2 bg-gray-100 rounded disabled:opacity-50 disabled:cursor-not-allowed">{{ isViewMode ? 'Cerrar' : 'Cancelar' }}</button>
-          <button v-if="!isViewMode" @click="submit" :disabled="isSubmitting" class="px-4 py-2 bg-primary text-white rounded disabled:opacity-50 disabled:cursor-not-allowed transition-all">{{ isSubmitting ? (props.mode === 'edit' ? 'Guardando...' : 'Creando...') : (props.mode === 'edit' ? 'Guardar cambios' : 'Crear Ventas') }}</button>
+          <button v-if="!isViewMode" @click="submit" :disabled="isSubmitting" class="px-4 py-2 bg-primary text-white rounded disabled:opacity-50 disabled:cursor-not-allowed transition-all">{{ isSubmitting ? (props.mode === 'edit' ? 'Guardando...' : 'Creando...') : (pendingSaleCompletion ? 'Reintentar registro' : (props.mode === 'edit' ? 'Guardar cambios' : 'Crear Ventas')) }}</button>
         </div>
       </div>
     </div>
@@ -296,6 +296,7 @@ const errorBanner = ref(null);
 const showPrintConfirm = ref(false);
 const createdListaId = ref(null);
 const createdListaRaw = ref(null);
+const pendingSaleCompletion = ref(null);
 const PrintIcon = {
   render() {
     return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-6 w-6', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
@@ -899,6 +900,135 @@ function buildFlatVentas(data) {
   return [];
 }
 
+function getCreatedVentaRows(responseData) {
+  let current = responseData;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (Array.isArray(current)) {
+      if (current.length === 1 && Array.isArray(current[0]?.ventas)) return current[0].ventas;
+      return current;
+    }
+    if (!current || typeof current !== 'object') return null;
+
+    for (const key of ['ventas', 'lista_venta', 'listaVenta', 'lista_ventas']) {
+      if (Array.isArray(current[key])) return current[key];
+    }
+    current = current.data ?? current.resultado ?? current.result ?? current.lista ?? null;
+  }
+  return null;
+}
+
+function buildSubsoftwareUpdates(responseData, items) {
+  const createdVentas = getCreatedVentaRows(responseData);
+  if (!createdVentas || createdVentas.length !== items.length) {
+    throw new Error('La lista fue creada, pero la respuesta no contiene todas las ventas individuales necesarias para actualizar el inventario.');
+  }
+
+  const usedRows = new Set();
+  return items.map((item, index) => {
+    const productId = Number(item.id_producto);
+    const getProductId = (entry) => {
+      const venta = entry?.venta ?? entry;
+      return venta?.id_producto ?? venta?.producto?.id_producto;
+    };
+    const matchingIndex = createdVentas.findIndex((entry, entryIndex) => {
+      const returnedProductId = getProductId(entry);
+      return !usedRows.has(entryIndex) && returnedProductId != null && Number(returnedProductId) === productId;
+    });
+    let rowIndex = matchingIndex;
+    if (rowIndex < 0) {
+      const fallbackIndex = !usedRows.has(index) && getProductId(createdVentas[index]) == null
+        ? index
+        : createdVentas.findIndex((entry, entryIndex) => !usedRows.has(entryIndex) && getProductId(entry) == null);
+      rowIndex = fallbackIndex;
+    }
+    if (rowIndex < 0) {
+      throw new Error(`La lista fue creada, pero no se pudo asociar la venta individual con el producto ${productId}.`);
+    }
+    const row = createdVentas[rowIndex];
+    const venta = row?.venta ?? row;
+    const idVenta = Number(venta?.id_venta);
+    if (usedRows.has(rowIndex) || !Number.isFinite(idVenta) || idVenta <= 0) {
+      throw new Error(`La lista fue creada, pero no se pudo identificar la venta individual del producto ${productId} para actualizar el inventario.`);
+    }
+    usedRows.add(rowIndex);
+
+    return {
+      id_producto: productId,
+      body: {
+        tipo: 'venta',
+        cantidad: Number(item.cantidad) || 0,
+        id_tipo: idVenta
+      }
+    };
+  });
+}
+
+async function completeCreatedSale(pendingSale) {
+  if (!pendingSale.updates) {
+    pendingSale.updates = buildSubsoftwareUpdates(pendingSale.responseData, pendingSale.itemsToSend);
+  }
+
+  while (pendingSale.nextUpdateIndex < pendingSale.updates.length) {
+    const updateIndex = pendingSale.nextUpdateIndex;
+    const update = pendingSale.updates[updateIndex];
+    loadingBanner.value = {
+      title: 'Cargando ventas',
+      description: `Registrando ventas en el inventario (${updateIndex + 1} de ${pendingSale.updates.length})...`,
+      type: 'info'
+    };
+
+    let response;
+    try {
+      const token = localStorage.getItem('token');
+      response = await fetch(`${config.public.backendHost}/subsoftware/${update.id_producto}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': token
+        },
+        body: JSON.stringify(update.body)
+      });
+    } catch (error) {
+      throw new Error(`La venta fue creada, pero falló la actualización del inventario para el producto ${update.id_producto}: ${error.message || 'error de conexión'}`);
+    }
+
+    if (!response.ok) {
+      throw new Error(`La venta fue creada, pero no se pudo actualizar el inventario del producto ${update.id_producto} (HTTP ${response.status}).`);
+    }
+    pendingSale.nextUpdateIndex += 1;
+  }
+
+  const { body, itemsToSend, formaPago: formaPagoCreada } = pendingSale;
+  loadingBanner.value = { title: 'Cargando ventas', description: 'Finalizando la venta...', type: 'info' };
+  pendingSaleCompletion.value = null;
+  emit('submit', { mode: 'create', items: body.ventas, nota: body.nota, formaPago: formaPagoCreada });
+  errorBanner.value = { title: 'Éxito', description: 'Ventas creadas correctamente.', type: 'success' };
+
+  createdListaRaw.value = pendingSale.responseData || null;
+  const responseData = pendingSale.responseData;
+  createdListaId.value = (responseData && (responseData.id_lista_venta || responseData.id || (responseData.data && (responseData.data.id_lista_venta || responseData.data.id)))) || null;
+
+  const localVentas = itemsToSend.map((v) => {
+    const prodObj = v.productoObj || v.producto || null;
+    const producto = prodObj ? { nombre: prodObj.nombre || prodObj.name || '', codigo: prodObj.codigo || '', precio: prodObj.precio ?? prodObj.price, garantiaDias: prodObj.garantia_dias ?? prodObj.garantiaDias ?? prodObj.garantia ?? 0 } : { nombre: v.initialLabel || '' };
+    return Object.assign({}, v, { producto });
+  });
+  const previewData = {
+    id_lista_venta: createdListaId.value || null,
+    nota: body.nota || '',
+    fecha: new Date().toISOString(),
+    ventas: localVentas
+  };
+
+  ventas.value = [];
+  try {
+    emit('open-comprobante', previewData);
+  } catch (e) { console.warn('open-comprobante emit failed', e); }
+  emit('update:modelValue', false);
+  setTimeout(() => { errorBanner.value = null; loadingBanner.value = null; }, 2500);
+}
+
 function createPrintWindowFromData(data) {
   const flatVentas = buildFlatVentas(data);
   const total = flatVentas.reduce((acc, v) => acc + (Number(v.precio_cobrado)||0) * (Number(v.cantidad)||0), 0);
@@ -985,6 +1115,25 @@ function handlePrintCancel() {
 }
 
 async function submit() {
+  if (pendingSaleCompletion.value) {
+    isSubmitting.value = true;
+    errorBanner.value = null;
+    try {
+      await completeCreatedSale(pendingSaleCompletion.value);
+    } catch (err) {
+      console.error('Error registrando ventas en inventario:', err);
+      errorBanner.value = {
+        title: 'Venta creada; falta registrar el inventario',
+        description: err.message || 'No se pudo completar la actualización del inventario. Reintenta el registro.',
+        type: 'error'
+      };
+    } finally {
+      isSubmitting.value = false;
+      loadingBanner.value = null;
+    }
+    return;
+  }
+
   let id_usuario = null;
   try {
     const raw = localStorage.getItem('user') || localStorage.getItem('usuario');
@@ -1125,46 +1274,27 @@ async function submit() {
         return;
       }
 
-      // Success
-      // Emit to parent so it refreshes and shows success
-      emit('submit', { mode: 'create', items: body.ventas, nota: body.nota, formaPago: formaPago.value });
-      errorBanner.value = { title: 'Éxito', description: 'Ventas creadas correctamente.', type: 'success' };
-      // prepare preview data for comprobante
-      let previewData = null;
-      try {
-        createdListaRaw.value = responseData || null;
-        createdListaId.value = (responseData && (responseData.id_lista_venta || responseData.id || (responseData.data && (responseData.data.id_lista_venta || responseData.data.id)))) || null;
-      } catch (e) { createdListaId.value = null; createdListaRaw.value = null; }
-
-      // Build a preview object that VentaComprobante can consume.
-      // Always use local construction to ensure garantiaDias is included
-      const localVentas = (itemsToSend || []).map((v, idx) => {
-        const prodObj = v.productoObj || v.producto || null;
-        const producto = prodObj ? { nombre: prodObj.nombre || prodObj.name || '', codigo: prodObj.codigo || '', precio: prodObj.precio ?? prodObj.price, garantiaDias: prodObj.garantia_dias ?? prodObj.garantiaDias ?? prodObj.garantia ?? 0 } : { nombre: v.initialLabel || '' };
-        return Object.assign({}, v, { producto });
-      });
-      previewData = {
-        id_lista_venta: createdListaId.value || null,
-        nota: body.nota || '',
-        fecha: new Date().toISOString(),
-        ventas: localVentas
+      pendingSaleCompletion.value = {
+        responseData,
+        body,
+        itemsToSend: itemsToSend.map(item => ({ ...item })),
+        formaPago: formaPago.value,
+        updates: null,
+        nextUpdateIndex: 0
       };
-
-      // Clear UI state and close modal
-      ventas.value = [];
-
-      // Emit preview to parent to open VentaComprobante and close this modal
-      try {
-        emit('open-comprobante', previewData);
-      } catch (e) { console.warn('open-comprobante emit failed', e); }
-      emit('update:modelValue', false);
-
-      // clear success banner after a short delay so it doesn't persist on reopen
-      setTimeout(() => { errorBanner.value = null; loadingBanner.value = null; }, 2500);
+      createdListaRaw.value = responseData || null;
+      createdListaId.value = (responseData && (responseData.id_lista_venta || responseData.id || (responseData.data && (responseData.data.id_lista_venta || responseData.data.id)))) || null;
+      await completeCreatedSale(pendingSaleCompletion.value);
 
     } catch (err) {
       console.error('Error creating ventas:', err);
-      errorBanner.value = { title: 'Error', description: 'Ocurrió un error al crear las ventas.', type: 'error' };
+      errorBanner.value = pendingSaleCompletion.value
+        ? {
+            title: 'Venta creada; falta registrar el inventario',
+            description: err.message || 'No se pudo completar la actualización del inventario. Reintenta el registro.',
+            type: 'error'
+          }
+        : { title: 'Error', description: err.message || 'Ocurrió un error al crear las ventas.', type: 'error' };
     } finally {
       isSubmitting.value = false;
       loadingBanner.value = null;

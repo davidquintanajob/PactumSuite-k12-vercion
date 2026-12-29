@@ -1,5 +1,5 @@
 <template>
-  <Modal :show="modelValue" @close="$emit('update:modelValue', false)" size="2xl">
+  <Modal :show="modelValue" @close="onRequestClose" size="2xl">
     <template #title>
       <h3 class="text-lg font-semibold text-gray-900">
         {{ isViewing ? 'Detalles de la Salida' : (isEditing ? 'Editar Salida' : 'Nueva Salida') }}
@@ -7,6 +7,12 @@
     </template>
 
     <template #content>
+      <div v-if="isLoading" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
+        <div class="bg-white rounded-lg p-8 shadow-xl flex flex-col items-center gap-4">
+          <div class="w-12 h-12 border-4 border-gray-200 border-t-primary rounded-full animate-spin"></div>
+          <p class="text-gray-700 font-medium">{{ loadingMessage }}</p>
+        </div>
+      </div>
       <div v-if="isViewing" class="space-y-6">
         <!-- Vista sólo lectura -->
         <div class="bg-gray-50 rounded-lg p-4">
@@ -100,8 +106,8 @@
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <button v-if="!isViewing" @click="onSubmit" class="px-4 py-2 bg-primary text-neutral rounded-lg hover:bg-primary/90">{{ isEditing ? 'Guardar' : 'Crear' }}</button>
-        <button @click="$emit('update:modelValue', false)" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400">Cerrar</button>
+        <button v-if="!isViewing" @click="onSubmit" :disabled="isLoading" class="px-4 py-2 bg-primary text-neutral rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed">{{ isLoading ? 'Procesando...' : (pendingSalidaSync ? 'Reintentar registro' : (isEditing ? 'Guardar' : 'Crear')) }}</button>
+        <button @click="onRequestClose" :disabled="isLoading" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed">Cerrar</button>
       </div>
     </template>
   </Modal>
@@ -116,10 +122,12 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   salida: { type: Object, default: () => ({}) },
   isViewing: { type: Boolean, default: true },
-  isEditing: { type: Boolean, default: false }
+  isEditing: { type: Boolean, default: false },
+  submitHandler: { type: Function, required: false }
 });
 
-const emit = defineEmits(['update:modelValue', 'submit']);
+const emit = defineEmits(['update:modelValue', 'submit', 'success']);
+const config = useRuntimeConfig();
 
 const form = reactive({ 
   id_producto: null, 
@@ -132,6 +140,9 @@ const form = reactive({
 const usuarioNombre = ref('');
 const productoNombre = ref('');
 const errorList = ref([]);
+const isLoading = ref(false);
+const loadingMessage = ref('Procesando, espere...');
+const pendingSalidaSync = ref(null);
 
 watch(() => props.salida, (val) => {
   if (val && Object.keys(val).length) {
@@ -170,8 +181,20 @@ function handleProductoSeleccionado(selected) {
   }
 }
 
-function onSubmit() {
+async function onSubmit() {
   errorList.value = [];
+  if (pendingSalidaSync.value) {
+    isLoading.value = true;
+    try {
+      await finishCreatedSalida(pendingSalidaSync.value);
+    } catch (error) {
+      console.error('Error registrando salida en inventario:', error);
+      errorList.value.push(error.message || 'No se pudo completar el registro de la salida');
+      isLoading.value = false;
+    }
+    return;
+  }
+
   if (!form.id_producto) errorList.value.push('Debe seleccionar un producto');
   if (form.cantidad == null || Number(form.cantidad) <= 0) errorList.value.push('La cantidad debe ser mayor que 0');
   if (!form.fecha) errorList.value.push('Debe seleccionar una fecha');
@@ -185,7 +208,95 @@ function onSubmit() {
     descripcion: form.descripcion,
     cantidad: Number(form.cantidad)
   };
-  emit('submit', payload);
+  if (!props.submitHandler) {
+    emit('submit', payload);
+    return;
+  }
+
+  isLoading.value = true;
+  loadingMessage.value = props.isEditing ? 'Guardando salida...' : 'Creando salida...';
+  try {
+    const created = await props.submitHandler(payload);
+    if (props.isEditing) {
+      isLoading.value = false;
+      emit('success', { title: 'Salida actualizada', description: 'Operación exitosa' });
+      emit('update:modelValue', false);
+      return;
+    }
+
+    pendingSalidaSync.value = {
+      created,
+      payload,
+      update: null
+    };
+    await finishCreatedSalida(pendingSalidaSync.value);
+  } catch (error) {
+    console.error('Error al crear o registrar la salida:', error);
+    errorList.value.push(error.message || 'Error al crear o registrar la salida');
+    isLoading.value = false;
+  }
+}
+
+async function finishCreatedSalida(pending) {
+  if (!pending.update) {
+    let responseData = pending.created;
+    for (let depth = 0; depth < 5; depth += 1) {
+      if (Array.isArray(responseData)) {
+        responseData = responseData[0];
+        continue;
+      }
+      if (!responseData || typeof responseData !== 'object') break;
+      if (responseData.salida && typeof responseData.salida === 'object') {
+        responseData = responseData.salida;
+        continue;
+      }
+      if (responseData.id_salida != null || responseData.id != null) break;
+      responseData = responseData.data ?? responseData.resultado ?? responseData.result ?? null;
+    }
+
+    const idSalida = Number(responseData?.id_salida ?? responseData?.id);
+    if (!Number.isFinite(idSalida) || idSalida <= 0) {
+      throw new Error('La salida fue creada, pero la respuesta no contiene el ID de la salida necesario para actualizar el inventario.');
+    }
+    pending.update = {
+      id_producto: Number(pending.payload.id_producto),
+      body: {
+        tipo: 'salida',
+        cantidad: Number(pending.payload.cantidad) || 0,
+        id_tipo: idSalida
+      }
+    };
+  }
+
+  loadingMessage.value = 'Registrando salida en el inventario...';
+  let response;
+  try {
+    response = await fetch(`${config.public.backendHost}/subsoftware/${pending.update.id_producto}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': localStorage.getItem('token'),
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify(pending.update.body)
+    });
+  } catch (error) {
+    throw new Error(`La salida fue creada, pero falló la actualización del inventario para el producto ${pending.update.id_producto}: ${error.message || 'error de conexión'}`);
+  }
+
+  if (!response.ok) {
+    throw new Error(`La salida fue creada, pero no se pudo actualizar el inventario del producto ${pending.update.id_producto} (HTTP ${response.status}).`);
+  }
+
+  pendingSalidaSync.value = null;
+  isLoading.value = false;
+  emit('success', { title: 'Salida creada', description: 'Salida creada correctamente.' });
+  emit('update:modelValue', false);
+}
+
+function onRequestClose() {
+  if (isLoading.value) return;
+  emit('update:modelValue', false);
 }
 
 watch(() => props.modelValue, (open) => {

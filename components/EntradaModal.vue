@@ -12,7 +12,7 @@
         <div v-if="isLoading" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50">
           <div class="bg-white rounded-lg p-8 shadow-xl flex flex-col items-center gap-4">
             <div class="w-12 h-12 border-4 border-gray-200 border-t-primary rounded-full animate-spin"></div>
-            <p class="text-gray-700 font-medium">Procesando, espere...</p>
+            <p class="text-gray-700 font-medium">{{ loadingMessage }}</p>
           </div>
         </div>
       <div v-if="message" class="mb-4">
@@ -259,7 +259,7 @@
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <button v-if="!isViewing" @click="onSubmit" :disabled="isLoading" class="px-4 py-2 bg-primary text-neutral rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all">{{ isLoading ? 'Creando...' : 'Crear entradas' }}</button>
+        <button v-if="!isViewing" @click="onSubmit" :disabled="isLoading" class="px-4 py-2 bg-primary text-neutral rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all">{{ isLoading ? 'Creando...' : (pendingInventorySync ? 'Reintentar registro' : 'Crear entradas') }}</button>
         <button @click="onRequestClose" :disabled="isLoading" class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 disabled:opacity-50 disabled:cursor-not-allowed">Cerrar</button>
       </div>
     </template>
@@ -291,6 +291,8 @@ const groupedEntries = ref([createGroupedEntry()]);
 const selectedProducto = ref(null);
 const errorList = ref([]);
 const isLoading = ref(false);
+const loadingMessage = ref('Procesando, espere...');
+const pendingInventorySync = ref(null);
 const pendingCostConfirmations = ref([]);
 const postCreateWarnings = ref([]);
 
@@ -446,6 +448,18 @@ function onGroupedCostoUsdInput(entry, event) {
 
 async function onSubmit() {
   errorList.value = [];
+  if (pendingInventorySync.value) {
+    isLoading.value = true;
+    try {
+      await finishCreatedEntries(pendingInventorySync.value);
+    } catch (e) {
+      console.error('Error registrando entradas en inventario:', e);
+      errorList.value.push(e.message || 'No se pudo completar el registro de las entradas');
+      isLoading.value = false;
+    }
+    return;
+  }
+
   if (!groupedEntries.value.length) errorList.value.push('Agrega al menos una entrada');
   groupedEntries.value.forEach((entry, index) => {
     if (!entry.id_producto) errorList.value.push(`Producto ${index + 1}: debe seleccionar un producto`);
@@ -480,14 +494,18 @@ async function onSubmit() {
   if (props.submitHandler && typeof props.submitHandler === 'function') {
     try {
       isLoading.value = true;
+      loadingMessage.value = 'Creando entradas...';
       const created = await props.submitHandler(payload);
-      const createdEntries = getGroupedCreatedEntries(created, entriesForConfirmation);
-      pendingCostConfirmations.value = aggregateEntriesByProduct(createdEntries);
-      postCreateWarnings.value = [];
-      await processNextCostConfirmation();
+      pendingInventorySync.value = {
+        created,
+        submittedEntries: entriesForConfirmation,
+        updates: null,
+        nextUpdateIndex: 0
+      };
+      await finishCreatedEntries(pendingInventorySync.value);
     } catch (e) {
       console.error('Error en onSubmit:', e);
-      errorList.value.push(e.message || 'Error al crear la entrada');
+      errorList.value.push(e.message || 'Error al crear o registrar la entrada');
       isLoading.value = false;
     }
     return;
@@ -495,6 +513,111 @@ async function onSubmit() {
 
   // Default behavior: emit submit and let parent handle creation
   emit('submit', payload);
+}
+
+async function finishCreatedEntries(pending) {
+  if (!pending.updates) {
+    pending.updates = buildSubsoftwareUpdates(pending.created, pending.submittedEntries);
+  }
+
+  const config = useRuntimeConfig();
+  while (pending.nextUpdateIndex < pending.updates.length) {
+    const updateIndex = pending.nextUpdateIndex;
+    const update = pending.updates[updateIndex];
+    loadingMessage.value = `Registrando entradas en inventario (${updateIndex + 1} de ${pending.updates.length})...`;
+
+    let response;
+    try {
+      response = await fetch(`${config.public.backendHost}/subsoftware/${update.id_producto}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': localStorage.getItem('token'),
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(update.body)
+      });
+    } catch (error) {
+      throw new Error(`La entrada fue creada, pero falló la actualización del inventario para el producto ${update.id_producto}: ${error.message || 'error de conexión'}`);
+    }
+
+    if (!response.ok) {
+      throw new Error(`La entrada fue creada, pero no se pudo actualizar el inventario del producto ${update.id_producto} (HTTP ${response.status}).`);
+    }
+    pending.nextUpdateIndex += 1;
+  }
+
+  const createdEntries = getGroupedCreatedEntries(pending.created, pending.submittedEntries);
+  pendingInventorySync.value = null;
+  pendingCostConfirmations.value = aggregateEntriesByProduct(createdEntries);
+  postCreateWarnings.value = [];
+  loadingMessage.value = 'Finalizando las entradas...';
+  await processNextCostConfirmation();
+}
+
+function getCreatedEntryRows(created) {
+  let current = created;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (Array.isArray(current)) {
+      if (current.length === 1 && Array.isArray(current[0]?.entradas)) return current[0].entradas;
+      return current;
+    }
+    if (!current || typeof current !== 'object') return null;
+
+    for (const key of ['entradas', 'lista_entrada', 'listaEntrada']) {
+      if (Array.isArray(current[key])) return current[key];
+    }
+    current = current.data ?? current.entradaLista ?? current.lista ?? current.resultado ?? null;
+  }
+  return null;
+}
+
+function buildSubsoftwareUpdates(created, submittedEntries) {
+  const returnedEntries = getCreatedEntryRows(created);
+  if (!returnedEntries || returnedEntries.length !== submittedEntries.length) {
+    throw new Error('Las entradas fueron creadas, pero la respuesta no contiene todas las entradas individuales necesarias para actualizar el inventario.');
+  }
+
+  const usedRows = new Set();
+  return submittedEntries.map((submitted, index) => {
+    const getEntry = (row) => row?.entrada ?? row;
+    const getProductId = (row) => {
+      const entry = getEntry(row);
+      return entry?.id_producto ?? row?.id_producto ?? entry?.producto?.id_producto;
+    };
+    const productId = Number(submitted.id_producto);
+    const matchingIndex = returnedEntries.findIndex((row, rowIndex) => (
+      !usedRows.has(rowIndex) &&
+      getProductId(row) != null &&
+      Number(getProductId(row)) === productId
+    ));
+    let rowIndex = matchingIndex;
+    if (rowIndex < 0) {
+      rowIndex = !usedRows.has(index) && getProductId(returnedEntries[index]) == null
+        ? index
+        : returnedEntries.findIndex((row, currentIndex) => !usedRows.has(currentIndex) && getProductId(row) == null);
+    }
+    if (rowIndex < 0) {
+      throw new Error(`Las entradas fueron creadas, pero no se pudo asociar la entrada individual con el producto ${productId}.`);
+    }
+
+    const returnedEntry = returnedEntries[rowIndex];
+    const createdEntry = getEntry(returnedEntry);
+    const idEntrada = Number(createdEntry?.id_entrada ?? returnedEntry?.id_entrada);
+    if (!Number.isFinite(idEntrada) || idEntrada <= 0) {
+      throw new Error(`Las entradas fueron creadas, pero no se encontró el ID de la entrada para el producto ${productId}.`);
+    }
+    usedRows.add(rowIndex);
+
+    return {
+      id_producto: productId,
+      body: {
+        tipo: 'entrada',
+        cantidad: Number(submitted.cantidadEntrada) || 0,
+        id_tipo: idEntrada
+      }
+    };
+  });
 }
 
 function getGroupedCreatedEntries(created, submittedEntries) {
@@ -651,7 +774,7 @@ watch(confirmVisible, async (val) => {
 
 function onRequestClose() {
   // prevent closing when confirm prompt is visible
-  if (confirmVisible.value) return;
+  if (isLoading.value || confirmVisible.value) return;
   emit('update:modelValue', false);
 }
 

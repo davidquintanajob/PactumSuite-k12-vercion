@@ -98,7 +98,8 @@
       :salida="selectedSalida"
       :is-editing="isEditing"
       :is-viewing="isViewing"
-      @submit="handleSalidaSubmit"
+      :submit-handler="handleSalidaSubmit"
+      @success="handleSalidaSuccess"
     />
   </div>
 </template>
@@ -366,16 +367,26 @@ async function handleSalidaSubmit(payload) {
       const err = await res.json().catch(() => ({}));
       const msg = Array.isArray(err.errors) ? err.errors.join('\n') : (err.error || 'Error en la operación');
       errorBanner.value = { title: 'Error', description: msg, type: 'error' };
-      return;
+      throw new Error(msg);
     }
-    errorBanner.value = { title: isEditing.value ? 'Salida actualizada' : 'Salida creada', description: 'Operación exitosa', type: 'success' };
-    showModal.value = false;
-    selectedSalida.value = {};
-    isEditing.value = false;
-    isViewing.value = false;
-    await fetchSalidas(currentPage.value);
+    if (isEditing.value) return null;
+    return await res.json().catch(() => null);
   } catch (e) {
-    errorBanner.value = { title: 'Error', description: 'Ocurrió un error al guardar', type: 'error' };
+    errorBanner.value = { title: 'Error', description: e.message || 'Ocurrió un error al guardar', type: 'error' };
+    throw e;
+  }
+}
+
+async function handleSalidaSuccess(result) {
+  errorBanner.value = { ...result, type: 'success' };
+  showModal.value = false;
+  selectedSalida.value = {};
+  isEditing.value = false;
+  isViewing.value = false;
+  try {
+    await fetchSalidas(currentPage.value);
+  } catch (error) {
+    console.error('Error al actualizar la lista de salidas:', error);
   }
 }
 
