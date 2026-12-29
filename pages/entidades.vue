@@ -156,11 +156,6 @@
     <!-- Modal de Entidad -->
     <EntidadModal v-model="showModal" :entidad="selectedEntidad" :is-editing="isEditing" :is-viewing="isViewing"
       :is-submitting="savingEntidad" @submit="handleEntidadSubmit" />
-    <FacturaTemplateModal
-      v-model="showInvoiceTemplateModal"
-      :entidad="selectedEntidad"
-      @updated="handleEntityReferencesUpdated"
-    />
     </div>
   </template>
   
@@ -171,7 +166,6 @@ import { ref, computed, h, onMounted } from 'vue';
   import Navbar from "@/components/Navbar.vue";
   import DataTable from "@/components/DataTable.vue";
 import EntidadModal from "@/components/EntidadModal.vue";
-  import FacturaTemplateModal from "@/components/FacturaTemplateModal.vue";
 import MessageBanner from '@/components/MessageBanner.vue';
 import ConfirmBanner from '@/components/ConfirmBanner.vue';
 import * as XLSX from 'xlsx';
@@ -194,7 +188,6 @@ const selectedEntidad = ref({});
 const isEditing = ref(false);
 const isViewing = ref(false);
 const savingEntidad = ref(false);
-const showInvoiceTemplateModal = ref(false);
 
 // Obtener la configuración
 const config = useRuntimeConfig();
@@ -347,32 +340,6 @@ const entidadesActions = [
       }
     },
     {
-      name: 'Generar factura HTML',
-      icon: {
-        render() {
-          return h('svg', {
-            xmlns: 'http://www.w3.org/2000/svg',
-            class: 'h-5 w-5',
-            fill: 'none',
-            viewBox: '0 0 24 24',
-            stroke: 'currentColor'
-          }, [
-            h('path', {
-              'stroke-linecap': 'round',
-              'stroke-linejoin': 'round',
-              'stroke-width': '2',
-              d: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5l5 5v11a2 2 0 01-2 2zM12 3v5h5'
-            })
-          ])
-        }
-      },
-      buttonClass: 'px-3 py-1 bg-indigo-600 text-white rounded-md hover:bg-indigo-700',
-      handler: (item) => {
-        selectedEntidad.value = item;
-        showInvoiceTemplateModal.value = true;
-      }
-    },
-    {
       name: 'Eliminar',
       icon: {
         render() {
@@ -430,8 +397,7 @@ const handleEntidadSubmit = async (formData) => {
       cuenta_bancaria: formData.cuenta_bancaria,
       tipo_entidad: formData.tipo_entidad,
       codigo_reo: formData.codigo_reo,
-      codigo_nit: formData.codigo_nit,
-      facturas_auxiliares: formData.facturas_auxiliares
+      codigo_nit: formData.codigo_nit
     };
 
     const response = await fetch(url, {
@@ -484,33 +450,12 @@ const handleEntidadSubmit = async (formData) => {
       return;
     }
 
-    let responseData = {};
-    try {
-      responseData = await response.json();
-    } catch (error) {
-      console.error('No se pudo leer la entidad devuelta por la API:', error);
-    }
-    const responseEntity = responseData?.data?.entidad || responseData?.entidad || responseData?.data || responseData || {};
-    const wasEditing = isEditing.value;
-
     errorBanner.value = {
-      title: wasEditing ? 'Entidad actualizada' : 'Entidad creada',
+      title: isEditing.value ? 'Entidad actualizada' : 'Entidad creada',
       description: `La entidad ${formData.nombre} se guardó con éxito.`,
       type: 'success'
     };
     showModal.value = false;
-    if (!wasEditing) {
-      const savedId = responseEntity.id_entidad || responseEntity.id;
-      selectedEntidad.value = {
-        ...payload,
-        ...(responseEntity && typeof responseEntity === 'object' && !Array.isArray(responseEntity) ? responseEntity : {}),
-        id_entidad: savedId || responseEntity?.data?.id_entidad,
-        facturas_auxiliares: responseEntity?.facturas_auxiliares ||
-          responseEntity?.data?.facturas_auxiliares ||
-          payload.facturas_auxiliares
-      };
-      showInvoiceTemplateModal.value = true;
-    }
     await fetchItems(
       currentPage.value,
       itemsPorPage.value,
@@ -535,16 +480,6 @@ const handleEntidadSubmit = async (formData) => {
     savingEntidad.value = false;
   }
 };
-
-function handleEntityReferencesUpdated(updatedEntity) {
-  selectedEntidad.value = { ...selectedEntidad.value, ...updatedEntity };
-  const entityIndex = itemsData.value.findIndex((item) => (
-    String(item.id_entidad) === String(updatedEntity.id_entidad)
-  ));
-  if (entityIndex !== -1) {
-    itemsData.value[entityIndex] = { ...itemsData.value[entityIndex], ...updatedEntity };
-  }
-}
 
 const nuevaEntidad = () => {
   selectedEntidad.value = {};

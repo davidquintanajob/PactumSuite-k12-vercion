@@ -154,72 +154,6 @@
           </div>
         </div>
 
-        <section class="border-t pt-5">
-          <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-            <div>
-              <h3 class="text-lg font-semibold text-gray-800">Facturas auxiliares</h3>
-              <p class="text-sm text-gray-600">Agrega fotos de facturas, logos u otros componentes como referencia.</p>
-            </div>
-            <label v-if="!props.isViewing" class="px-3 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 cursor-pointer text-sm">
-              Agregar imágenes o PDF
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                multiple
-                class="hidden"
-                :disabled="isLoading"
-                @change="handleAuxiliaryFiles"
-              />
-            </label>
-          </div>
-
-          <p v-if="isProcessingFiles" class="text-sm text-blue-700 mb-3">Procesando archivos sin reducir su calidad...</p>
-          <p v-if="attachmentLoadError" class="text-sm text-red-600 mb-3">{{ attachmentLoadError }}</p>
-          <div v-if="facturasAuxiliares.length" class="space-y-3">
-            <article
-              v-for="(factura, index) in facturasAuxiliares"
-              :key="factura.id || `${factura.nombre || 'referencia'}-${index}`"
-              class="grid grid-cols-1 md:grid-cols-[120px_1fr_auto] gap-3 items-center border rounded-lg p-3"
-            >
-              <img
-                v-if="factura.archivo && factura.archivo.startsWith('data:image/')"
-                :src="factura.archivo"
-                :alt="factura.nota || `Referencia ${index + 1}`"
-                class="w-full h-24 object-contain bg-gray-50 rounded"
-              />
-              <div v-else class="h-24 flex items-center justify-center bg-gray-50 rounded text-sm text-gray-600">
-                Documento PDF
-              </div>
-              <div>
-                <label class="block text-sm font-medium text-gray-700 mb-1">Nota de referencia</label>
-                <input
-                  v-model="factura.nota"
-                  type="text"
-                  maxlength="500"
-                  placeholder="Ej.: Logo de la factura o encabezado"
-                  class="w-full px-3 py-2 rounded-lg border border-gray-300"
-                  :readonly="props.isViewing"
-                  :disabled="isLoading"
-                />
-                <p v-if="factura.nombre" class="text-xs text-gray-500 mt-1">{{ factura.nombre }}</p>
-              </div>
-              <button
-                v-if="!props.isViewing"
-                type="button"
-                class="text-red-600 hover:text-red-800 text-sm"
-                :disabled="isLoading"
-                @click="removeAuxiliaryFile(index)"
-              >
-                Quitar
-              </button>
-            </article>
-          </div>
-          <p v-else class="text-sm text-gray-500">No hay referencias cargadas para esta entidad.</p>
-          <p v-if="modeloHtmlGuardado" class="mt-3 rounded bg-indigo-50 p-3 text-sm text-indigo-800">
-            Esta entidad tiene un modelo HTML guardado. Se conserva por separado y se administra desde la acción de generación de factura.
-          </p>
-        </section>
-
         <!-- Botones de acción -->
         <div class="flex justify-end space-x-4 mt-6" v-if="!props.isViewing">
           <button
@@ -269,8 +203,6 @@
 import { ref, watch, computed } from 'vue';
 import DataTable from './DataTable.vue';
 
-const HTML_TEMPLATE_NOTE = '__PACTUM_INVOICE_HTML_TEMPLATE_V1__';
-
 const props = defineProps({
   modelValue: {
     type: Boolean,
@@ -310,21 +242,11 @@ const formData = ref({
 });
 
 const errorMsg = ref('');
-const facturasAuxiliares = ref([]);
-const modeloHtmlGuardado = ref(null);
-const isProcessingFiles = ref(false);
-const attachmentLoadError = ref('');
-const isLoading = computed(() => props.isSubmitting || isProcessingFiles.value);
-const config = useRuntimeConfig();
-let entityLoadId = 0;
+const isLoading = computed(() => props.isSubmitting);
 
 // Observar cambios en la entidad para cargar datos cuando se abre el modal
-watch(() => props.entidad, async (newEntidad) => {
-  const currentLoadId = ++entityLoadId;
+watch(() => props.entidad, (newEntidad) => {
   errorMsg.value = '';
-  attachmentLoadError.value = '';
-  facturasAuxiliares.value = [];
-  modeloHtmlGuardado.value = null;
   if (newEntidad && Object.keys(newEntidad).length > 0) {
     formData.value = {
       nombre: newEntidad.nombre || '',
@@ -338,24 +260,6 @@ watch(() => props.entidad, async (newEntidad) => {
       organismo: newEntidad.organismo || '',
       consecutivo: newEntidad.consecutivo || ''
     };
-    const referencias = Array.isArray(newEntidad.facturas_auxiliares) ? newEntidad.facturas_auxiliares : [];
-    if (referencias.length && import.meta.client) {
-      isProcessingFiles.value = true;
-      try {
-        const loadedReferences = await Promise.all(referencias.map(loadAuxiliaryReference));
-        if (currentLoadId === entityLoadId) {
-          modeloHtmlGuardado.value = loadedReferences.find((reference) => reference.isHtmlTemplate) || null;
-          facturasAuxiliares.value = loadedReferences.filter((reference) => !reference.isHtmlTemplate);
-        }
-      } catch (error) {
-        console.error('Error al cargar las facturas auxiliares:', error);
-        if (currentLoadId === entityLoadId) {
-          attachmentLoadError.value = 'No se pudieron cargar todas las referencias existentes. No guardes la entidad hasta resolver el problema.';
-        }
-      } finally {
-        if (currentLoadId === entityLoadId) isProcessingFiles.value = false;
-      }
-    }
   } else {
     // Resetear el formulario si no hay entidad
     formData.value = {
@@ -404,10 +308,6 @@ function onCuentaBancariaInput(e) {
 
 const handleSubmit = async () => {
   errorMsg.value = '';
-  if (attachmentLoadError.value) {
-    errorMsg.value = attachmentLoadError.value;
-    return;
-  }
   
   // Validación de campos obligatorios
   if (!formData.value.nombre || formData.value.nombre.trim() === '') {
@@ -442,131 +342,8 @@ const handleSubmit = async () => {
     return;
   }
   
-  emit('submit', {
-    ...formData.value,
-    facturas_auxiliares: [
-      ...facturasAuxiliares.value.map(({ nota, archivo }) => ({ nota, archivo })),
-      ...(modeloHtmlGuardado.value ? [{
-        nota: HTML_TEMPLATE_NOTE,
-        archivo: modeloHtmlGuardado.value.archivo
-      }] : [])
-    ]
-  });
+  emit('submit', { ...formData.value });
 };
-
-async function readBlobAsDataUrl(blob) {
-  return await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
-    reader.readAsDataURL(blob);
-  });
-}
-
-async function prepareAuxiliaryFile(file) {
-  if (file.type === 'application/pdf') return await readBlobAsDataUrl(file);
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    throw new Error(`El formato de ${file.name} no es compatible.`);
-  }
-
-  const image = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('No se pudo procesar la imagen.');
-    context.drawImage(image, 0, 0);
-    const losslessPng = await new Promise((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error('No se pudo comprimir la imagen.'));
-      }, 'image/png');
-    });
-    return await readBlobAsDataUrl(losslessPng.size < file.size ? losslessPng : file);
-  } finally {
-    image.close();
-  }
-}
-
-async function loadAuxiliaryReference(reference) {
-  let archivo = reference.archivo;
-  let isHtmlTemplate = isHtmlTemplateReference(reference);
-  if (!archivo && reference.url) {
-    const backendHost = config.public.backendHost;
-    const url = new URL(resolveBackendAssetUrl(reference.url, backendHost));
-    const headers = {};
-    if (backendHost && url.origin === new URL(backendHost).origin) {
-      const token = localStorage.getItem('token');
-      if (token) headers.Authorization = token;
-    }
-    const response = await fetch(url, { headers });
-    if (!response.ok) throw new Error(`No se pudo descargar una referencia (${response.status}).`);
-    const blob = await response.blob();
-    isHtmlTemplate = isHtmlTemplate || blob.type.includes('text/html');
-    archivo = blob.type.startsWith('image/') || blob.type === 'application/pdf'
-      ? await prepareAuxiliaryFile(new File([blob], reference.nombre || 'referencia', { type: blob.type }))
-      : await readBlobAsDataUrl(blob);
-  }
-  if (!archivo) throw new Error('La referencia no contiene archivo ni URL.');
-  if (!archivo.startsWith('data:')) archivo = `data:application/pdf;base64,${archivo}`;
-  return {
-    nota: reference.nota || '',
-    archivo,
-    nombre: reference.nombre || '',
-    isHtmlTemplate: isHtmlTemplate || archivo.startsWith('data:text/html')
-  };
-}
-
-function resolveBackendAssetUrl(url, backendHost) {
-  const baseUrl = `${(backendHost || window.location.origin).replace(/\/+$/, '')}/`;
-  const isAbsoluteUrl = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url);
-  return new URL(isAbsoluteUrl ? url : url.replace(/^\/+/, ''), baseUrl).href;
-}
-
-function isHtmlTemplateReference(reference) {
-  const note = String(reference.nota || '').trim().toLowerCase();
-  const url = String(reference.url || '').split('?')[0].toLowerCase();
-  const archivo = String(reference.archivo || '').toLowerCase();
-  return note === HTML_TEMPLATE_NOTE.toLowerCase() ||
-    url.endsWith('.html') ||
-    archivo.startsWith('data:text/html');
-}
-
-async function handleAuxiliaryFiles(event) {
-  const input = event.target;
-  const files = input?.files ? Array.from(input.files) : [];
-  if (input) input.value = '';
-  if (!files.length) return;
-
-  errorMsg.value = '';
-  isProcessingFiles.value = true;
-  try {
-    const results = await Promise.all(files.map(async (file) => {
-      try {
-        return {
-          nota: '',
-          archivo: await prepareAuxiliaryFile(file),
-          nombre: file.name
-        };
-      } catch (error) {
-        console.error(`Error al procesar ${file.name}:`, error);
-        return null;
-      }
-    }));
-    const processed = results.filter(Boolean);
-    facturasAuxiliares.value.push(...processed);
-    if (processed.length < files.length) {
-      errorMsg.value = 'Algunos archivos no pudieron procesarse. Revisa que sean JPG, PNG, WebP o PDF.';
-    }
-  } finally {
-    isProcessingFiles.value = false;
-  }
-}
-
-function removeAuxiliaryFile(index) {
-  facturasAuxiliares.value.splice(index, 1);
-}
 
 // Columnas para la tabla de contratos
 const contratosColumns = [
