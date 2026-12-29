@@ -840,6 +840,6 @@ router.post("/Producto/filterProductos/:page/:limit", productoController.filterP
  *       500:
  *         description: Error del servidor.
  */
-router.put("/subsoftware/:id_producto", authenticate("Administrador", "Comercial"), productoController.updateSubsoftware);
+router.put("/subsoftware/:id_producto", authenticate(), productoController.updateSubsoftware);
 
 module.exports = router;
