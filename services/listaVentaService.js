@@ -305,34 +305,63 @@ const filterListaVentas = async (filters = {}, page = 1, limit = 10) => {
     if (filters.precio_cobrado_min !== undefined) ventaWhere.precio_cobrado = { ...ventaWhere.precio_cobrado, [Op.gte]: parseFloat(filters.precio_cobrado_min) };
     if (filters.precio_cobrado_max !== undefined) ventaWhere.precio_cobrado = { ...ventaWhere.precio_cobrado, [Op.lte]: parseFloat(filters.precio_cobrado_max) };
 
-    // Product name/code filters affect nested product include
+    const productoWhere = {};
     if (filters.nombre_producto || filters.codigo_producto) {
+      if (filters.nombre_producto) productoWhere.nombre = { [Op.iLike]: `%${filters.nombre_producto}%` };
+      if (filters.codigo_producto) productoWhere.codigo = { [Op.iLike]: `%${filters.codigo_producto}%` };
+    }
+
+    if (Object.keys(productoWhere).length > 0) {
       ventaInclude[0].required = true;
-      ventaInclude[0].where = {};
-      if (filters.nombre_producto) ventaInclude[0].where.nombre = { [Op.iLike]: `%${filters.nombre_producto}%` };
-      if (filters.codigo_producto) ventaInclude[0].where.codigo = { [Op.iLike]: `%${filters.codigo_producto}%` };
+      ventaInclude[0].where = productoWhere;
     }
 
-    // Build ventas include
-    const ventasIncludeObj = { model: Venta, as: 'ventas', required: false, include: ventaInclude };
-    if (Object.keys(ventaWhere).length > 0) {
-      ventasIncludeObj.required = true;
-      ventasIncludeObj.where = ventaWhere;
-    }
+    const hasVentaFilters = Object.keys(ventaWhere).length > 0 || Object.keys(productoWhere).length > 0;
+    const filteredListaWhere = { ...listaWhere };
 
-    const include = [ventasIncludeObj];
+    if (hasVentaFilters) {
+      const matchingListaRows = await Venta.findAll({
+        attributes: ['id_lista_venta'],
+        where: ventaWhere,
+        include: Object.keys(productoWhere).length > 0
+          ? [{ model: Producto, as: 'producto', attributes: [], required: true, where: productoWhere }]
+          : [],
+        group: ['id_lista_venta'],
+        raw: true,
+      });
+      const matchingListaIds = matchingListaRows.map((row) => row.id_lista_venta);
+      filteredListaWhere[Op.and] = [
+        ...(filteredListaWhere[Op.and] || []),
+        { id_lista_venta: { [Op.in]: matchingListaIds } },
+      ];
+    }
 
     const offset = (page - 1) * limit;
-    const result = await ListaVenta.findAndCountAll({ where: listaWhere, include, distinct: true, limit: parseInt(limit), offset, order: [['createdAt', 'DESC']] });
+    const [total, listas] = await Promise.all([
+      ListaVenta.count({ where: filteredListaWhere }),
+      ListaVenta.findAll({
+        where: filteredListaWhere,
+        include: [{
+          model: Venta,
+          as: 'ventas',
+          separate: true,
+          ...(Object.keys(ventaWhere).length > 0 ? { where: ventaWhere } : {}),
+          include: ventaInclude,
+        }],
+        limit,
+        offset,
+        order: [['createdAt', 'DESC'], ['id_lista_venta', 'DESC']],
+      }),
+    ]);
 
-    const totalPages = Math.ceil(result.count / limit);
+    const totalPages = Math.ceil(total / limit);
     return {
-      listas: result.rows,
+      listas,
       pagination: {
-        total: result.count,
+        total,
         totalPages,
-        currentPage: parseInt(page),
-        limit: parseInt(limit),
+        currentPage: page,
+        limit,
         hasNextPage: page < totalPages,
         hasPrevPage: page > 1
       }
