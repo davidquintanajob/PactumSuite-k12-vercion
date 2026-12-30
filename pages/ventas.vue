@@ -203,7 +203,6 @@
             <div class="rounded-xl border border-amber-100 bg-white p-4 shadow-sm">
               <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Ingresos CUP</p>
               <p class="mt-2 text-2xl font-bold text-amber-700">{{ formatUnscaledNumber(salesReport.totals.revenueCup) }}</p>
-              <p class="text-xs text-slate-500">USD {{ formatUsdNumber(salesReport.totals.revenueUsd) }}</p>
             </div>
           </section>
 
@@ -223,7 +222,6 @@
                     <th class="px-4 py-3 text-right">N.º ventas</th>
                     <th class="px-4 py-3 text-right">Cantidad</th>
                     <th class="px-4 py-3 text-right">Ingresos CUP</th>
-                    <th class="px-4 py-3 text-right">Ingresos USD</th>
                     <th class="px-4 py-3">Estado</th>
                   </tr>
                 </thead>
@@ -232,10 +230,9 @@
                     <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ product.code }}</td>
                     <td class="px-4 py-3 font-medium text-slate-900">{{ product.name }}</td>
                     <td class="px-4 py-3 text-slate-600">{{ product.unit }}</td>
-                    <td class="px-4 py-3 text-right font-semibold">{{ formatDividedNumber(product.salesCountForDisplay) }}</td>
+                    <td class="px-4 py-3 text-right font-semibold">{{ formatSalesCount(product.salesCountForDisplay) }}</td>
                     <td class="px-4 py-3 text-right">{{ formatGroupedNumber(product.quantityForDisplay) }}</td>
                     <td class="px-4 py-3 text-right">{{ formatUnscaledNumber(product.revenueCup) }}</td>
-                    <td class="px-4 py-3 text-right">{{ formatUsdNumber(product.revenueUsd) }}</td>
                     <td class="px-4 py-3">
                       <span :class="product.salesCount ? 'rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-800' : 'rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500'">
                         {{ product.salesCount ? 'Vendido' : 'Sin ventas' }}
@@ -243,7 +240,7 @@
                     </td>
                   </tr>
                   <tr v-if="!salesReport.products.length">
-                    <td colspan="8" class="px-4 py-8 text-center text-slate-500">
+                    <td colspan="7" class="px-4 py-8 text-center text-slate-500">
                       No hay productos con al menos una unidad vendida para los filtros seleccionados.
                     </td>
                   </tr>
@@ -316,6 +313,7 @@ function formatTime12(timeStr) {
 const divisionFactor = ref(1);
 const divisionFactorLoaded = ref(false);
 const salesQuantityDivisor = 10;
+const salesCountDivisor = 10;
 
 function divideAndRoundUp(value) {
   const number = Number(value);
@@ -325,6 +323,12 @@ function divideAndRoundUp(value) {
 
 function formatDividedNumber(value) {
   return String(divideAndRoundUp(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function formatSalesCount(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '0';
+  return String(Math.round(number / salesCountDivisor)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 }
 
 function getSalesQuantityForDisplay(quantity, adjustmentSum) {
@@ -348,14 +352,6 @@ function formatUnscaledNumber(value) {
   const [integer, fraction] = String(number).split('.');
   const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return fraction ? `${groupedInteger}.${fraction}` : groupedInteger;
-}
-
-function formatUsdNumber(value) {
-  const number = Number(value);
-  if (!Number.isFinite(number)) return '0.00000';
-  const [integer, fraction] = number.toFixed(5).split('.');
-  const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `${groupedInteger}.${fraction}`;
 }
 
 // -------------------------------------------------------------
@@ -412,8 +408,7 @@ const groupedSalesColumns = [
   { key: 'unit', label: 'Unidad' },
   { key: 'salesCount', label: 'N.º ventas' },
   { key: 'quantity', label: 'Cantidad vendida' },
-  { key: 'revenueCup', label: 'Ingresos CUP' },
-  { key: 'revenueUsd', label: 'Ingresos USD' }
+  { key: 'revenueCup', label: 'Ingresos CUP' }
 ];
 
 const showModal = ref(false);
@@ -1257,12 +1252,10 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       unit: product.unidadMedida || '',
       stock: Number(product.cantidadExistencia) || 0,
       priceCup: Number(product.precio) || 0,
-      priceUsd: Number(product.precio_usd) || 0,
       salesCount: 0,
       quantity: 0,
       quantityAdjustment: 0,
       revenueCup: 0,
-      revenueUsd: 0,
       inCatalog: true
     };
     productSummaries.set(key, summary);
@@ -1278,7 +1271,6 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
       ))
     : rawSales;
 
-  const totals = { revenueCup: 0, revenueUsd: 0 };
   individualSales.forEach((sale) => {
     const saleProduct = sale.producto || sale.productoServicio || {};
     const productId = sale.id_producto ?? saleProduct.id_producto ?? '';
@@ -1302,12 +1294,10 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
           unit: product.unit || product.unidadMedida || '',
           stock: null,
           priceCup: Number(product.precio) || 0,
-          priceUsd: Number(product.precio_usd) || 0,
           salesCount: 0,
           quantity: 0,
           quantityAdjustment: 0,
           revenueCup: 0,
-          revenueUsd: 0,
           inCatalog: false
         };
         productSummaries.set(productKey, summary);
@@ -1320,8 +1310,7 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
 
   productSummaries.forEach((product) => {
     product.quantityForDisplay = getSalesQuantityForDisplay(product.quantity, product.quantityAdjustment);
-    product.revenueCup = product.priceCup * product.salesCount;
-    product.revenueUsd = product.priceUsd * product.salesCount;
+    product.revenueCup = product.priceCup * product.quantityForDisplay;
   });
 
   const products = [...productSummaries.values()]
@@ -1332,10 +1321,8 @@ function buildSalesReportData(rawSales, catalogProducts, mode) {
   return {
     products,
     totals: {
-      ...totals,
       quantity: products.reduce((sum, product) => sum + product.quantityForDisplay, 0),
       revenueCup: products.reduce((sum, product) => sum + product.revenueCup, 0),
-      revenueUsd: products.reduce((sum, product) => sum + product.revenueUsd, 0),
       productsSold: products.length
     }
   };
@@ -1390,10 +1377,9 @@ async function fetchGroupedItems() {
       code: product.code,
       name: product.name,
       unit: product.unit,
-      salesCount: formatDividedNumber(product.salesCountForDisplay),
+      salesCount: formatSalesCount(product.salesCountForDisplay),
       quantity: formatGroupedNumber(product.quantityForDisplay),
-      revenueCup: formatUnscaledNumber(product.revenueCup),
-      revenueUsd: formatUsdNumber(product.revenueUsd)
+      revenueCup: formatUnscaledNumber(product.revenueCup)
     }));
     totalItems.value = itemsData.value.length;
     currentPage.value = Math.min(
@@ -1478,16 +1464,15 @@ function downloadSalesReportExcel() {
   try {
     const report = salesReport.value;
     const productRows = [
-      ['ID Producto', 'Código', 'Producto', 'Unidad', 'Número de ventas', 'Cantidad vendida', 'Ingresos CUP', 'Ingresos USD', 'Estado', 'Existencia actual'],
+      ['ID Producto', 'Código', 'Producto', 'Unidad', 'Número de ventas', 'Cantidad vendida', 'Ingresos CUP', 'Estado', 'Existencia actual'],
       ...report.products.map((product) => [
         product.id,
         product.code,
         product.name,
         product.unit,
-        divideAndRoundUp(product.salesCountForDisplay),
+        Math.round(Number(product.salesCountForDisplay) / salesCountDivisor),
         product.quantityForDisplay,
         product.revenueCup,
-        product.revenueUsd,
         product.salesCount ? 'Vendido' : 'Sin ventas',
         product.stock == null ? '' : divideAndRoundUp(product.stock)
       ])
@@ -1496,7 +1481,7 @@ function downloadSalesReportExcel() {
     const summarySheet = XLSX.utils.aoa_to_sheet(productRows);
     summarySheet['!cols'] = [
       { wch: 13 }, { wch: 16 }, { wch: 32 }, { wch: 16 }, { wch: 18 },
-      { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 18 }
+      { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 18 }
     ];
     XLSX.utils.book_append_sheet(workbook, summarySheet, 'Ventas agrupadas');
     const date = new Date().toISOString().slice(0, 10);
