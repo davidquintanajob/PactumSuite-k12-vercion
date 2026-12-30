@@ -131,7 +131,6 @@
         <h2 class="text-2xl font-bold">Ventas</h2>
         <div class="flex flex-wrap gap-2">
           <button
-            v-if="isAdministrador"
             type="button"
             @click="generateSalesReport"
             :disabled="isLoading || isLoadingSalesReport"
@@ -235,7 +234,7 @@
       </div>
     </div>
 
-    <div v-if="isAdministrador && showSalesReport && salesReport" class="fixed inset-0 z-[12000] flex items-center justify-center bg-black/60 p-3 md:p-6">
+    <div v-if="showSalesReport && salesReport" class="fixed inset-0 z-[12000] flex items-center justify-center bg-black/60 p-3 md:p-6">
       <section class="w-full max-w-7xl max-h-[95vh] overflow-y-auto rounded-xl bg-slate-100 shadow-2xl">
         <header class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b bg-white px-5 py-4">
           <div>
@@ -761,18 +760,6 @@ const isInvitado = computed(() => {
     const rawRole = usuario && (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) ? (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) : null;
     if (!rawRole) return false;
     return String(rawRole).trim().toLowerCase() === 'invitado';
-  } catch (e) {
-    return false;
-  }
-});
-
-const isAdministrador = computed(() => {
-  try {
-    const usuarioStr = localStorage.getItem('usuario');
-    if (!usuarioStr) return false;
-    const usuario = JSON.parse(usuarioStr);
-    const rawRole = usuario && (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) ? (usuario.rol || usuario.role || (usuario.perfil && usuario.perfil.rol) || (usuario.profile && usuario.profile.role)) : null;
-    return String(rawRole || '').trim().toLowerCase() === 'administrador';
   } catch (e) {
     return false;
   }
@@ -1365,7 +1352,7 @@ function describeSalesReportFilters(reportFilters) {
 }
 
 async function generateSalesReport() {
-  if (!isAdministrador.value || isLoadingSalesReport.value) return;
+  if (isLoadingSalesReport.value) return;
   isLoadingSalesReport.value = true;
   errorBanner.value = null;
   salesReportExportError.value = '';

@@ -1174,21 +1174,12 @@ async function exportToExcelWithVentasCompras() {
   }
 }
 
-// Nueva función para exportar Precios +30% (solo administradores)
+// Exporta el listado de precios con un incremento del 30% sobre el costo CUP.
 async function exportPreciosPlus30() {
   errorBanner.value = {
     title: 'Consultando datos',
     description: 'Se están consultando los datos, la descarga comenzará en breve.',
     type: 'info'
-  };
-
-  // helper para formatear números con separador de miles en espacio y anteponer signo $
-  const formatNumberWithSpaces = (num) => {
-    const n = Number(num);
-    if (isNaN(n)) return '';
-    const parts = n.toFixed(2).split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    return '$' + parts.join(',');
   };
 
   try {
@@ -1255,22 +1246,174 @@ async function exportPreciosPlus30() {
     const data = await response.json();
 
     // Filtrar solo productos con cantidadExistencia > 0 y mapear con las columnas solicitadas
-    const exportData = data.data
+    const exportData = (Array.isArray(data.data) ? data.data : [])
       .filter(item => Number(item.cantidadExistencia || 0) > 0)
       .map(item => ({
-        'Producto': item.nombre,
-        'UM': item.unidadMedida,
-        'P.Costo': formatNumberWithSpaces(item.precio_inspectores_cup),
-        'Hasta +30%': formatNumberWithSpaces(Number(item.precio_inspectores_cup) * 1.3),
-        'P.Venta': formatNumberWithSpaces(item.precio),
-        'F.Venc': ''
+        producto: item.nombre || '',
+        unidadMedida: item.unidadMedida || '',
+        costo: Number(item.costo) || 0,
+        precioMas30: (Number(item.costo) || 0) * 1.3,
+        precioVenta: Number(item.precio) || 0
       }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Precios +30%');
+    if (exportData.length === 0) {
+      errorBanner.value = {
+        title: 'Sin datos',
+        description: 'No hay productos con existencia para incluir en el reporte.',
+        type: 'warning'
+      };
+      return;
+    }
+
+    const jsPDFModule = await import('jspdf');
+    const JsPDF = jsPDFModule.jsPDF || jsPDFModule.default || jsPDFModule;
+    const pdf = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter', compress: true });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const margin = 12.7;
+    const contentWidth = pageWidth - margin * 2;
+    const blockGap = 6;
+    const blockWidth = (contentWidth - blockGap) / 2;
+    const columnWidths = [43, 12, 19, 20, 19, blockWidth - 113];
+    const headers = ['Producto', 'UM', 'P. Costo\n(CUP)', 'Hasta +30%\n(CUP)', 'P. Venta\n(CUP)', 'F. Venc.'];
+    const headerHeight = 10;
+    const tableTop = 34;
+    const contentBottom = pageHeight - 15;
+    const generatedDate = new Date().toLocaleDateString('es-ES');
+    const blockXPositions = [margin, margin + blockWidth + blockGap];
+
+    const drawPageHeading = () => {
+      pdf.setFillColor(31, 54, 83);
+      pdf.roundedRect(margin, 11, contentWidth, 17, 2, 2, 'F');
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(12);
+      pdf.text('LISTA DE PRECIOS +30%', margin + 5, 19);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.text('Costos CUP con incremento del 30%', margin + 5, 24);
+      pdf.text(`Generado: ${generatedDate}`, pageWidth - margin - 5, 21, { align: 'right' });
+      pdf.setTextColor(35, 45, 58);
+    };
+
+    const drawTableHeader = (top, left) => {
+      pdf.setDrawColor(177, 190, 207);
+      pdf.setLineWidth(0.25);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(6.5);
+      let x = left;
+      headers.forEach((header, index) => {
+        const width = columnWidths[index];
+        pdf.setFillColor(255, 255, 255);
+        pdf.rect(x, top, width, headerHeight, 'F');
+        pdf.setDrawColor(177, 190, 207);
+        pdf.rect(x, top, width, headerHeight, 'S');
+        const lines = pdf.splitTextToSize(header, width - 3);
+        pdf.setTextColor(0, 0, 0);
+        const textY = top + (headerHeight - lines.length * 2.8) / 2 + 2.2;
+        pdf.text(lines, x + width / 2, textY, { align: 'center' });
+        x += width;
+      });
+    };
+
+    const formatCurrency = (value) => {
+      const number = Number(value);
+      if (!Number.isFinite(number)) return '';
+      const parts = number.toFixed(2).split('.');
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      return `$${parts[0]},${parts[1]}`;
+    };
+
+    const getRowLayout = (row) => {
+      const productLines = pdf.splitTextToSize(String(row.producto || '-'), columnWidths[0] - 5).slice(0, 3);
+      return {
+        productLines,
+        rowHeight: Math.max(8, productLines.length * 3.2 + 3.5)
+      };
+    };
+
+    const drawRow = (row, top, rowIndex, left) => {
+      const { productLines, rowHeight } = getRowLayout(row);
+      const values = [
+        productLines,
+        [String(row.unidadMedida || '')],
+        [formatCurrency(row.costo)],
+        [formatCurrency(row.precioMas30)],
+        [formatCurrency(row.precioVenta)],
+        ['']
+      ];
+      let x = left;
+      pdf.setDrawColor(213, 220, 229);
+      pdf.setTextColor(0, 0, 0);
+      pdf.setLineWidth(0.2);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(6.5);
+
+      values.forEach((lines, index) => {
+        const width = columnWidths[index];
+        if (rowIndex % 2 === 0) {
+          pdf.setFillColor(255, 255, 255);
+        } else {
+          pdf.setFillColor(246, 248, 251);
+        }
+        pdf.rect(x, top, width, rowHeight, 'F');
+        pdf.rect(x, top, width, rowHeight, 'S');
+        const textY = top + (rowHeight - lines.length * 3.2) / 2 + 2.5;
+        if (index === 0) {
+          pdf.text(lines, x + 3, textY);
+        } else if (index >= 2 && index <= 4) {
+          pdf.text(lines, x + width - 3, textY, { align: 'right' });
+        } else {
+          pdf.text(lines, x + width / 2, textY, { align: 'center' });
+        }
+        x += width;
+      });
+      return rowHeight;
+    };
+
+    const drawPageFooter = (pageNumber, pageCount) => {
+      pdf.setDrawColor(195, 204, 216);
+      pdf.setLineWidth(0.2);
+      pdf.line(margin, pageHeight - 12, pageWidth - margin, pageHeight - 12);
+      pdf.setTextColor(100, 110, 125);
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7);
+      pdf.text('Documento preparado para impresión en tamaño carta horizontal (11 x 8.5 pulgadas)', margin, pageHeight - 7);
+      pdf.text(`Página ${pageNumber} de ${pageCount}`, pageWidth - margin, pageHeight - 7, { align: 'right' });
+    };
+
+    let rowIndex = 0;
+    let pageNumber = 0;
+    while (rowIndex < exportData.length) {
+      if (pageNumber > 0) {
+        pdf.addPage('letter', 'landscape');
+      }
+      pageNumber += 1;
+      drawPageHeading();
+      blockXPositions.forEach((left) => drawTableHeader(tableTop, left));
+      pdf.setDrawColor(220, 226, 234);
+      pdf.line(margin + blockWidth + blockGap / 2, tableTop, margin + blockWidth + blockGap / 2, contentBottom);
+
+      for (const left of blockXPositions) {
+        let y = tableTop + headerHeight;
+        while (rowIndex < exportData.length) {
+          const row = exportData[rowIndex];
+          const { rowHeight } = getRowLayout(row);
+          if (y + rowHeight > contentBottom) break;
+          y += drawRow(row, y, rowIndex, left);
+          rowIndex += 1;
+        }
+      }
+    }
+
+    const pageCount = pdf.getNumberOfPages();
+    for (let page = 1; page <= pageCount; page += 1) {
+      pdf.setPage(page);
+      drawPageFooter(page, pageCount);
+    }
+
     const date = new Date().toISOString().split('T')[0];
-    XLSX.writeFile(workbook, `precios_mas_30_${date}.xlsx`);
+    pdf.save(`precios_mas_30_${date}.pdf`);
 
     errorBanner.value = null;
   } catch (error) {
