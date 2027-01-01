@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Factura - {{entidad.nombre}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Times New Roman", Georgia, serif;
+      color: #1f1f1f;
+      background-color: #ffffff;
+      padding: 40px 48px;
+      font-size: 14px;
+      line-height: 1.35;
+    }
+
+    .invoice-container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    /* Encabezado superior */
+    .top-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      gap: 24px;
+      margin-bottom: 10px;
+    }
+
+    .invoice-title {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      font-size: 40px;
+      font-weight: 700;
+      color: #3b1e54;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding-left: 8px;
+    }
+
+    .invoice-meta {
+      width: 320px;
+      background-color: #f3eef8;
+      border: 1px solid #d8cfe2;
+      padding: 10px 14px;
+      color: #3b1e54;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .invoice-meta-row {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .invoice-meta-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .invoice-meta-label {
+      white-space: nowrap;
+    }
+
+    .invoice-meta-value {
+      flex: 1;
+      border-bottom: 1px solid #3b1e54;
+      min-height: 16px;
+      padding: 0 4px;
+      font-weight: 400;
+      color: #2f1644;
+    }
+
+    /* Datos de la entidad emisora */
+    .company-info {
+      margin-bottom: 10px;
+      color: #1f1f1f;
+    }
+
+    .company-name {
+      font-size: 18px;
+      font-weight: 700;
+      color: #3b1e54;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .company-line {
+      font-size: 13px;
+      line-height: 1.3;
+    }
+
+    /* Tabla de productos */
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+      table-layout: fixed;
+    }
+
+    .items-table th {
+      background-color: #f3eef8;
+      border: 1px solid #d8cfe2;
+      color: #3b1e54;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 10px;
+      text-align: center;
+      vertical-align: top;
+    }
+
+    .items-table th.col-producto {
+      text-align: left;
+      width: 40%;
+    }
+
+    .items-table th.col-um {
+      width: 12%;
+    }
+
+    .items-table th.col-cant {
+      width: 12%;
+    }
+
+    .items-table th.col-unit {
+      width: 18%;
+    }
+
+    .items-table th.col-importe {
+      width: 18%;
+    }
+
+    .th-sub {
+      display: block;
+      font-weight: 400;
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .items-table td {
+      border: 1px solid #d8cfe2;
+      padding: 8px 10px;
+      font-size: 13px;
+      vertical-align: middle;
+      min-height: 30px;
+    }
+
+    .items-table tbody tr:nth-child(even) {
+      background-color: #f3eef8;
+    }
+
+    .items-table tbody tr:nth-child(odd) {
+      background-color: #ffffff;
+    }
+
+    .cell-center {
+      text-align: center;
+    }
+
+    .cell-right {
+      text-align: right;
+    }
+
+    .prod-name {
+      font-weight: 600;
+      color: #1f1f1f;
+      margin-bottom: 2px;
+    }
+
+    .prod-concepto {
+      font-size: 12px;
+      color: #555555;
+    }
+
+    .totals-row td {
+      background-color: #f3eef8 !important;
+      font-weight: 700;
+      color: #3b1e54;
+      border: 1px solid #d8cfe2;
+    }
+
+    /* Barra de condiciones de crédito */
+    .terms-bar {
+      display: flex;
+      width: 100%;
+      border: 1px solid #d8cfe2;
+      margin-bottom: 18px;
+      background-color: #ffffff;
+      font-size: 12.5px;
+    }
+
+    .terms-item {
+      flex: 1;
+      padding: 7px 12px;
+      border-right: 1px solid #d8cfe2;
+      color: #1f1f1f;
+    }
+
+    .terms-item:last-child {
+      border-right: none;
+    }
+
+    .terms-label {
+      font-weight: 600;
+    }
+
+    /* Bloque comprador / destino */
+    .buyer-section {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 26px;
+    }
+
+    .buyer-box {
+      width: 52%;
+      text-align: right;
+      color: #1f1f1f;
+    }
+
+    .buyer-heading {
+      font-size: 13px;
+      font-weight: 700;
+      color: #3b1e54;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .buyer-name {
+      font-size: 20px;
+      font-weight: 700;
+      color: #3b1e54;
+      margin-bottom: 4px;
+    }
+
+    .buyer-line {
+      font-size: 12.5px;
+      line-height: 1.35;
+    }
+
+    /* Pie */
+    .footer-payment {
+      font-size: 12.5px;
+      color: #1f1f1f;
+      margin-top: 10px;
+    }
+
+    .footer-payment strong {
+      font-weight: 600;
+    }
+
+    @media print {
+      body {
+        padding: 20px 24px;
+      }
+      .invoice-meta,
+      .items-table th,
+      .items-table tbody tr:nth-child(even),
+      .totals-row td {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-container">
+    <!-- Cabecera -->
+    <div class="top-header">
+      <div class="invoice-title">INVOICE:</div>
+      <div class="invoice-meta">
+        <div class="invoice-meta-row">
+          <span class="invoice-meta-label">Factura n.º:</span>
+          <span class="invoice-meta-value">{{factura.numero}}</span>
+        </div>
+        <div class="invoice-meta-row">
+          <span class="invoice-meta-label">Fecha de cargo:</span>
+          <span class="invoice-meta-value">{{factura.fecha}}</span>
+        </div>
+        <div class="invoice-meta-row">
+          <span class="invoice-meta-label">Moneda:</span>
+          <span class="invoice-meta-value">{{factura.moneda}}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Datos de la entidad (ID 12: Kevin GRANCOMERCIAL S.R.L) -->
+    <div class="company-info">
+      <div class="company-name">{{entidad.nombre}}</div>
+      <div class="company-line">Razón social: Empresa Comercializadora de Bienes de Consumo Alimenticios y de Servicios Logísticos</div>
+      <div class="company-line">NIT: {{entidad.codigo_nit}}</div>
+      <div class="company-line">Domicilio: {{entidad.direccion}}</div>
+      <div class="company-line">Código REEUP: {{entidad.codigo_reo}}</div>
+      <div class="company-line">Teléfono y correo comerciales vigentes: {{entidad.telefono}} / {{entidad.email}}</div>
+    </div>
+
+    <!-- Tabla de productos/servicios -->
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th class="col-producto">
+            PRODUCTO / SERVICIO
+            <span class="th-sub">Concepto:</span>
+          </th>
+          <th class="col-um">U/M</th>
+          <th class="col-cant">Cant.</th>
+          <th class="col-unit">Valor unit.</th>
+          <th class="col-importe">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each factura.entradas}}
+        <tr>
+          <td>
+            <div class="prod-name">{{producto}}</div>
+            <div class="prod-concepto">Concepto: {{nota}}</div>
+          </td>
+          <td class="cell-center">{{unidad}}</td>
+          <td class="cell-center">{{cantidad}}</td>
+          <td class="cell-right">{{costo_unitario}}</td>
+          <td class="cell-right">{{subtotal}}</td>
+        </tr>
+        {{/each}}
+        <tr class="totals-row">
+          <td colspan="3" class="cell-right">TOTAL CUP:</td>
+          <td colspan="2" class="cell-right">$ {{factura.total}} CUP (USD: $ {{factura.total_usd}})</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Condiciones de pago -->
+    <div class="terms-bar">
+      <div class="terms-item">
+        <span class="terms-label">Plazo pactado:</span> INMEDIATO
+      </div>
+      <div class="terms-item">
+        <span class="terms-label">Vencimiento:</span> NO VENCE
+      </div>
+      <div class="terms-item">
+        <span class="terms-label">Referencia del crédito:</span> SIN CREDITO
+      </div>
+    </div>
+
+    <!-- Comprador / Destino -->
+    <div class="buyer-section">
+      <div class="buyer-box">
+        <div class="buyer-heading">COMPRADOR / DESTINO</div>
+        <div class="buyer-name">{{comprador.nombre}}</div>
+        <div class="buyer-line">NIE: {{comprador.nie}}</div>
+        <div class="buyer-line">Dirección: {{comprador.direccion}}</div>
+        <div class="buyer-line">Teléfono: {{comprador.telefono}}</div>
+        <div class="buyer-line">Correo: {{comprador.email}}</div>
+        <div class="buyer-line">Cuenta bancaria: {{comprador.cuenta_bancaria}}</div>
+        <div class="buyer-line">Representante: {{comprador.representante}}</div>
+        <div class="buyer-line">Cargo: {{comprador.cargo}}</div>
+      </div>
+    </div>
+
+    <!-- Pie de página -->
+    <div class="footer-payment">
+      <strong>Acuerdos de pago:</strong> PAGO AL CONTADO / INSTANTÁNEO
+    </div>
+  </div>
+</body>
+</html>

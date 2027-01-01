@@ -46,15 +46,7 @@
 
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
         <span>{{ totalProductos }} productos</span>
-        <label class="flex items-center gap-2">
-          Productos por página
-          <select v-model.number="itemsPorPage" @change="changePageSize" class="rounded border border-gray-300 bg-white px-2 py-1">
-            <option :value="10">10</option>
-            <option :value="20">20</option>
-            <option :value="50">50</option>
-            <option :value="100">100</option>
-          </select>
-        </label>
+        <span>Hasta 1000 productos por página</span>
       </div>
 
       <div v-if="isLoading" class="rounded-xl bg-white p-10 text-center text-slate-600 shadow-md">
@@ -63,38 +55,34 @@
       <div v-else-if="productos.length === 0" class="rounded-xl bg-white p-10 text-center text-slate-500 shadow-md">
         No hay productos para mostrar.
       </div>
-      <div v-else class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <article v-for="producto in productos" :key="producto.id_producto" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div class="divide-y divide-slate-100">
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Producto</span>
-              <span class="text-right font-semibold text-slate-900">{{ producto.nombre || '—' }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-sm text-slate-600">Resto venta</span>
-              <span class="font-medium text-slate-900">{{ formatQuantity(producto.resto_venta) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-sm text-slate-600">Resto salida</span>
-              <span class="font-medium text-slate-900">{{ formatQuantity(producto.resto_salida) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-sm text-slate-600">Resto entrada</span>
-              <span class="font-medium text-slate-900">{{ formatQuantity(producto.resto_entrada) }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-sm text-slate-600">Código</span>
-              <div class="flex items-center gap-3">
-                <img :src="getProductImage(producto)" :alt="`Foto de ${producto.nombre || 'producto'}`" class="h-10 w-10 rounded-full border border-slate-200 bg-white object-cover" @error="onImageError" />
-                <span class="font-medium text-slate-900">{{ producto.codigo || '—' }}</span>
-              </div>
-            </div>
-            <div class="flex items-center justify-between gap-3 px-4 py-3">
-              <span class="text-sm text-slate-600">Cantidad en existencia</span>
-              <span class="font-semibold text-slate-900">{{ formatQuantity(producto.cantidadExistencia) }}</span>
-            </div>
-          </div>
-        </article>
+      <div v-else class="overflow-x-auto rounded-xl bg-white shadow-md">
+        <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+          <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
+            <tr>
+              <th scope="col" class="px-4 py-3 font-semibold">Producto</th>
+              <th scope="col" class="px-4 py-3 font-semibold">Código</th>
+              <th scope="col" class="px-4 py-3 text-right font-semibold">Resto venta</th>
+              <th scope="col" class="px-4 py-3 text-right font-semibold">Resto salida</th>
+              <th scope="col" class="px-4 py-3 text-right font-semibold">Resto entrada</th>
+              <th scope="col" class="px-4 py-3 text-right font-semibold">Cantidad en existencia</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="producto in productos" :key="producto.id_producto" class="text-slate-800 even:bg-slate-50/60">
+              <td class="whitespace-nowrap px-4 py-3 font-medium">{{ producto.nombre || '—' }}</td>
+              <td class="whitespace-nowrap px-4 py-3">
+                <div class="flex items-center gap-3">
+                  <img :src="getProductImage(producto)" :alt="`Foto de ${producto.nombre || 'producto'}`" class="h-10 w-10 rounded-full border border-slate-200 bg-white object-cover" @error="onImageError" />
+                  <span>{{ producto.codigo || '—' }}</span>
+                </div>
+              </td>
+              <td class="whitespace-nowrap px-4 py-3 text-right">{{ formatQuantity(producto.resto_venta) }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-right">{{ formatQuantity(producto.resto_salida) }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-right">{{ formatQuantity(producto.resto_entrada) }}</td>
+              <td class="whitespace-nowrap px-4 py-3 text-right font-semibold">{{ formatQuantity(producto.cantidadExistencia) }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <div v-if="totalPages > 1" class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white px-4 py-3 shadow-sm">
@@ -130,7 +118,7 @@ const config = useRuntimeConfig();
 const isAdmin = ref(false);
 const productos = ref([]);
 const totalProductos = ref(0);
-const itemsPorPage = ref(10);
+const itemsPorPage = 1000;
 const currentPage = ref(1);
 const isLoading = ref(false);
 const isSubmitting = ref(false);
@@ -143,7 +131,7 @@ const searchPrecioMin = ref('');
 const searchPrecioMax = ref('');
 const searchNota = ref('');
 
-const totalPages = computed(() => Math.max(1, Math.ceil(totalProductos.value / itemsPorPage.value)));
+const totalPages = computed(() => Math.max(1, Math.ceil(totalProductos.value / itemsPorPage)));
 
 function isAdministrator() {
   try {
@@ -179,7 +167,7 @@ async function fetchProductos(page = currentPage.value) {
       return;
     }
 
-    const response = await fetch(`${config.public.backendHost}/Producto/filterProductos/${page}/${itemsPorPage.value}`, {
+    const response = await fetch(`${config.public.backendHost}/Producto/filterProductos/${page}/${itemsPorPage}`, {
       method: 'POST',
       headers: {
         Authorization: token,
@@ -205,7 +193,11 @@ async function fetchProductos(page = currentPage.value) {
     }
 
     const data = await response.json();
-    productos.value = Array.isArray(data.data) ? data.data : [];
+    productos.value = (Array.isArray(data.data) ? data.data : []).sort((a, b) =>
+      Number(b.resto_venta || 0) - Number(a.resto_venta || 0) ||
+      Number(b.resto_entrada || 0) - Number(a.resto_entrada || 0) ||
+      Number(b.resto_salida || 0) - Number(a.resto_salida || 0)
+    );
     totalProductos.value = Number(data.pagination?.total) || 0;
     currentPage.value = page;
   } catch (error) {
@@ -224,10 +216,6 @@ function searchProducts() {
 function changePage(page) {
   if (page < 1 || page > totalPages.value) return;
   fetchProductos(page);
-}
-
-function changePageSize() {
-  fetchProductos(1);
 }
 
 function formatQuantity(value) {

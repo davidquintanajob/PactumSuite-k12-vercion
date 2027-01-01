@@ -156,6 +156,36 @@
     <!-- Modal de Entidad -->
     <EntidadModal v-model="showModal" :entidad="selectedEntidad" :is-editing="isEditing" :is-viewing="isViewing"
       :is-submitting="savingEntidad" @submit="handleEntidadSubmit" />
+
+    <!-- Modal de Previsualización de factura -->
+    <div v-if="invoicePreviewHtml" class="fixed inset-0 z-[10001] flex items-center justify-center bg-black/60 p-4">
+      <section class="flex max-h-[95vh] w-full max-w-6xl flex-col rounded-lg bg-white p-5 shadow-xl">
+        <header class="mb-4 flex items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-semibold">Previsualización de factura</h2>
+            <p class="text-sm text-gray-600">{{ invoicePreviewTitle }}</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" @click="printPreviewInvoice" class="rounded bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700">
+              Imprimir
+            </button>
+            <button type="button" @click="invoicePreviewHtml = ''" class="rounded bg-gray-200 px-4 py-2 hover:bg-gray-300">
+              Cerrar
+            </button>
+          </div>
+        </header>
+        <p v-if="invoicePrintError" class="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">
+          {{ invoicePrintError }}
+        </p>
+        <iframe
+          :srcdoc="invoicePreviewHtml"
+          title="Vista previa de la factura de la entidad"
+          sandbox=""
+          referrerpolicy="no-referrer"
+          class="h-[75vh] w-full rounded border bg-white"
+        />
+      </section>
+    </div>
     </div>
   </template>
   
@@ -188,6 +218,19 @@ const selectedEntidad = ref({});
 const isEditing = ref(false);
 const isViewing = ref(false);
 const savingEntidad = ref(false);
+
+// Estado de previsualización de factura
+const invoicePreviewHtml = ref('');
+const invoicePreviewTitle = ref('');
+const invoicePrintError = ref('');
+const isPreviewingInvoice = ref(false);
+
+// Estado de plantillas de factura por entidad (id_entidad -> boolean)
+// Se usa para mostrar la acción "Previsualizar factura" únicamente si la
+// entidad tiene su archivo public/factura-{id_entidad}.html disponible
+// y con contenido de plantilla válido (no un fallback del SPA).
+const entityTemplateExists = ref({});
+const checkedEntityTemplates = new Set();
 
 // Obtener la configuración
 const config = useRuntimeConfig();
@@ -223,6 +266,99 @@ const isInvitado = computed(() => {
     return false;
   }
 });
+
+// Verifica que exista la plantilla HTML de factura para una entidad.
+//
+// IMPORTANTE: los servidores SPA (Nuxt/Vite, Vue Router, etc.) devuelven
+// 200 OK con el index.html de la app para CUALQUIER ruta .html inexistente
+// (fallback de SPA). Ese index.html contiene `<script src="/_nuxt/...">`,
+// `id="__nuxt"`, `createApp(`, etc. y puede contener las cadenas `{{entidad.`
+// o `{{factura.` embebidas dentro del bundle de la propia app, por lo que
+// NO basta con comprobar el status HTTP ni los marcadores de plantilla.
+//
+// Por eso se exige simultáneamente:
+//   1. status OK y content-type text/html
+//   2. Contiene marcadores de plantilla {{entidad. o {{factura.
+//   3. NO contiene marcadores de shell SPA (__nuxt, id="app", createApp(,
+//      window.__INITIAL_STATE__, <script src=".../_nuxt/..." />, etc.)
+//   4. No hubo redirección (res.url con pathname distinto al solicitado)
+//
+// Se usa cache: 'no-store' para evitar respuestas cacheadas del fallback.
+// El resultado se cachea por id_entidad en memoria (checkedEntityTemplates).
+async function checkEntityTemplate(entityId) {
+  const numericId = Number(entityId);
+  if (!numericId) return false;
+  if (checkedEntityTemplates.has(numericId)) {
+    return entityTemplateExists.value[numericId] === true;
+  }
+  checkedEntityTemplates.add(numericId);
+
+  let exists = false;
+  try {
+    const url = `/factura-${numericId}.html`;
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+
+    if (res.ok) {
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        // Detecta redirección: si el pathname final no coincide con el solicitado
+        // probablemente el servidor redirigió a /index.html o a /.
+        let redirected = false;
+        try {
+          const requestedPath = new URL(url, window.location.origin).pathname;
+          const finalPath = res.url ? new URL(res.url, window.location.origin).pathname : requestedPath;
+          redirected = finalPath !== requestedPath;
+        } catch {
+          redirected = false;
+        }
+
+        if (!redirected) {
+          const text = await res.text();
+
+          // 1. Marcadores de plantilla de factura
+          const hasInvoiceMarkers =
+            text.includes('{{') &&
+            (text.includes('{{entidad.') || text.includes('{{factura.'));
+
+          // 2. Marcadores típicos de shell SPA (fallback de index.html)
+          const looksLikeSPAShell =
+            /__nuxt|__NUXT__|id=["']__nuxt["']|id=["']app["']|createApp\s*\(|window\.__INITIAL_STATE__|<script[^>]+src=["'][^"']*\/(?:_?nuxt|_?app|assets|chunks|entry)[^"']*["']/i
+              .test(text);
+
+          exists = hasInvoiceMarkers && !looksLikeSPAShell;
+        }
+      }
+    }
+  } catch (e) {
+    exists = false;
+  }
+
+  entityTemplateExists.value = { ...entityTemplateExists.value, [numericId]: exists };
+  return exists;
+}
+
+// Recorre la lista de entidades y verifica las plantillas pendientes.
+async function checkTemplatesForEntities(entities) {
+  if (!Array.isArray(entities)) return;
+  const ids = new Set();
+  for (const entity of entities) {
+    const id = entity?.id_entidad;
+    if (id && Number(id) > 0) ids.add(Number(id));
+  }
+  await Promise.all([...ids].map((id) => checkEntityTemplate(id)));
+}
+
+// Determina si se puede previsualizar la factura de una entidad:
+// la entidad debe tener su plantilla public/factura-{id_entidad}.html
+// verificada como plantilla de factura válida (no fallback SPA).
+function canPreviewInvoice(entity) {
+  if (!entity || typeof entity !== 'object') return false;
+  const rawId = entity.id_entidad;
+  if (rawId === null || rawId === undefined || rawId === '') return false;
+  const numericId = Number(rawId);
+  if (!Number.isFinite(numericId) || numericId <= 0) return false;
+  return entityTemplateExists.value[numericId] === true;
+}
 
 // Función para cargar datos de la API
 const fetchItems = async (page = 1, limit = 20, nombre = '', direccion = '', telefono = '', cuenta_bancaria = '', tipo_entidad = '', codigo_reo = '', codigo_nit = '', organismo = '', consecutivo = '') => {
@@ -284,6 +420,11 @@ const fetchItems = async (page = 1, limit = 20, nombre = '', direccion = '', tel
     // Actualizamos los datos y el total
     itemsData.value = data.data;
     totalItems.value = data.pagination.total;
+
+    // Verificar plantillas de factura para las entidades de esta página.
+    // La acción "Previsualizar factura" solo aparecerá cuando exista
+    // public/factura-{id_entidad}.html con contenido de plantilla válido.
+    checkTemplatesForEntities(itemsData.value);
   } catch (error) {
     console.error('Error al cargar las entidades:', error);
   } finally {
@@ -309,6 +450,32 @@ const handleRowClick = (item) => {
 onMounted(() => {
   fetchItems(1, itemsPorPage.value, nombre.value, direccion.value, telefono.value, cuenta_bancaria.value, tipo_entidad.value, codigo_reo.value, codigo_nit.value, organismo.value, consecutivo.value);
 });
+
+// Icono de ojo para previsualizar
+const previewIcon = {
+  render() {
+    return h('svg', {
+      xmlns: 'http://www.w3.org/2000/svg',
+      class: 'h-5 w-5',
+      fill: 'none',
+      viewBox: '0 0 24 24',
+      stroke: 'currentColor'
+    }, [
+      h('path', {
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'stroke-width': '2',
+        d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
+      }),
+      h('path', {
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'stroke-width': '2',
+        d: 'M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z'
+      })
+    ]);
+  }
+};
 
 const entidadesActions = [
     {
@@ -338,6 +505,16 @@ const entidadesActions = [
       isViewing.value = false;
       showModal.value = true;
       }
+    },
+    {
+      name: 'Previsualizar factura',
+      icon: previewIcon,
+      buttonClass: 'px-3 py-1 bg-indigo-600 text-white rounded-md hover:bg-indigo-700',
+      // Se evalúa por fila en DataTable: el botón solo se renderiza cuando
+      // la entidad tiene su plantilla public/factura-{id_entidad}.html
+      // verificada como plantilla de factura válida (no fallback SPA).
+      visible: (item) => canPreviewInvoice(item),
+      handler: (item) => previewInvoice(item)
     },
     {
       name: 'Eliminar',
@@ -567,6 +744,192 @@ async function confirmDeleteEntidad() {
   } finally {
     entidadAEliminar.value = null;
   }
+}
+
+// ===== Utilidades para compilar la factura de previsualización =====
+
+function escapeInvoiceHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatInvoiceAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
+}
+
+// Compila la plantilla con una entrada de ejemplo (para previsualización).
+function compilePreviewInvoice(template, entity) {
+  const sampleDate = new Date();
+  const sampleDateStr = sampleDate.toLocaleDateString('es-ES', { timeZone: 'UTC' });
+
+  const invoiceEntries = [{
+    producto: 'Producto de Ejemplo',
+    codigo: 'PROD-001',
+    unidad: 'U',
+    cantidad: 1,
+    costo_unitario: formatInvoiceAmount(100),
+    costo_usd_unitario: formatInvoiceAmount(4),
+    subtotal: formatInvoiceAmount(100),
+    subtotal_usd: formatInvoiceAmount(4),
+    nota: 'Entrada de ejemplo para previsualización de factura',
+    fecha: sampleDateStr
+  }];
+
+  const total = 100;
+  const totalUsd = 4;
+
+  let generatedBy = {};
+  try {
+    const storedUser = JSON.parse(localStorage.getItem('usuario') || localStorage.getItem('user') || '{}');
+    generatedBy = storedUser && typeof storedUser === 'object' ? storedUser : {};
+  } catch (error) {
+    console.error('No se pudieron leer los datos del usuario para la factura:', error);
+  }
+
+  const data = {
+    entidad: {
+      id_entidad: entity.id_entidad || '',
+      nombre: entity.nombre || '',
+      razon_social: entity.razon_social || entity.nombre || '',
+      direccion: entity.direccion || '',
+      domicilio: entity.direccion || '',
+      telefono: entity.telefono || '',
+      email: entity.email || '',
+      organismo: entity.organismo || '',
+      consecutivo: entity.consecutivo || '',
+      tipo_entidad: entity.tipo_entidad || '',
+      codigo_reo: entity.codigo_reo || '',
+      codigo_reeup: entity.codigo_reo || '',
+      codigo_nit: entity.codigo_nit || '',
+      nit: entity.codigo_nit || '',
+      cuenta_bancaria: entity.cuenta_bancaria || ''
+    },
+    generador: {
+      id_usuario: generatedBy.id_usuario || '',
+      nombre: generatedBy.nombre || generatedBy.nombre_usuario || '',
+      nombre_usuario: generatedBy.nombre_usuario || '',
+      cargo: generatedBy.cargo || '',
+      rol: generatedBy.rol || generatedBy.role || ''
+    },
+    comprador: {
+      nombre: 'CeniTorr S.R.L.',
+      nie: '50004439780',
+      direccion: 'Kilo 12, calle 5ta, #24, Sancti Spíritus, Cuba',
+      telefono: '+53 5408 3778',
+      email: 'companybrothers79@gmail.com',
+      cuenta_bancaria: '1252700056795619',
+      representante: 'Yander García Torres',
+      cargo: 'Administrador'
+    },
+    factura: {
+      numero: 'PREVIEW',
+      fecha: sampleDateStr,
+      nota: 'Previsualización de factura',
+      concepto: 'Previsualización de factura',
+      cantidad_entradas: invoiceEntries.length,
+      subtotal: formatInvoiceAmount(total),
+      subtotal_usd: formatInvoiceAmount(totalUsd),
+      impuestos: formatInvoiceAmount(0),
+      total: formatInvoiceAmount(total),
+      total_usd: formatInvoiceAmount(totalUsd),
+      moneda: 'CUP',
+      entradas: invoiceEntries
+    }
+  };
+
+  const renderPlaceholders = (html, context) => html.replace(/{{\s*([\w.]+)\s*}}/g, (_match, path) => {
+    const value = path.split('.').reduce((current, key) => current?.[key], context);
+    return value == null ? '' : escapeInvoiceHtml(value);
+  });
+
+  const withEntryRows = template.replace(
+    /{{#each\s+factura\.entradas\s*}}([\s\S]*?){{\/each}}/gi,
+    (_match, rowTemplate) => invoiceEntries.map((entry) => renderPlaceholders(rowTemplate, entry)).join('')
+  );
+
+  const populatedHtml = withEntryRows.replace(/{{\s*([\w.]+)\s*}}/g, (_match, path) => {
+    const value = path.split('.').reduce((current, key) => current?.[key], data);
+    return value == null ? '' : escapeInvoiceHtml(value);
+  });
+
+  const imageSources = ['data:', 'blob:'].join(' ');
+  const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imageSources}; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`;
+  if (/<head(?:\s[^>]*)?>/i.test(populatedHtml)) {
+    return populatedHtml.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${policy}`);
+  }
+  if (/<html(?:\s[^>]*)?>/i.test(populatedHtml)) {
+    return populatedHtml.replace(/<html(?:\s[^>]*)?>/i, (root) => `${root}<head>${policy}</head>`);
+  }
+  return `<!doctype html><html><head><meta charset="utf-8">${policy}</head><body>${populatedHtml}</body></html>`;
+}
+
+// Abre la previsualización de la factura de una entidad con una entrada de ejemplo.
+async function previewInvoice(entity) {
+  if (isPreviewingInvoice.value) return;
+
+  // Guarda defensiva por si la acción se invoca sin plantilla disponible.
+  if (!canPreviewInvoice(entity)) {
+    errorBanner.value = {
+      title: 'No se puede previsualizar la factura',
+      description: `La entidad "${entity?.nombre || ''}" no tiene una plantilla de factura válida en public/factura-${entity?.id_entidad || '?'}.html.`,
+      type: 'warning'
+    };
+    return;
+  }
+
+  isPreviewingInvoice.value = true;
+  try {
+    const entityId = Number(entity.id_entidad);
+    const templateUrl = `/factura-${entityId}.html`;
+    const templateResponse = await fetch(templateUrl, {
+      headers: { Accept: 'text/html' },
+      cache: 'no-store'
+    });
+
+    if (!templateResponse.ok) {
+      throw new Error(`No se encontró la plantilla de factura en public${templateUrl} (${templateResponse.status}).`);
+    }
+
+    const template = await templateResponse.text();
+    if (!template.trim()) {
+      throw new Error(`La plantilla ${templateUrl} está vacía.`);
+    }
+
+    invoicePreviewHtml.value = compilePreviewInvoice(template, entity);
+    invoicePreviewTitle.value = `${entity.nombre || 'Entidad'} · Previsualización con entrada de ejemplo`;
+    errorBanner.value = null;
+  } catch (error) {
+    console.error('Error al previsualizar la factura de la entidad:', error);
+    errorBanner.value = {
+      title: 'No se pudo previsualizar la factura',
+      description: error.message || 'Verifica que la plantilla HTML exista en public.',
+      type: 'error'
+    };
+  } finally {
+    isPreviewingInvoice.value = false;
+  }
+}
+
+function printPreviewInvoice() {
+  invoicePrintError.value = '';
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    invoicePrintError.value = 'El navegador bloqueó la ventana de impresión. Permite ventanas emergentes e inténtalo de nuevo.';
+    return;
+  }
+
+  printWindow.addEventListener('load', () => {
+    printWindow.focus();
+    printWindow.print();
+  }, { once: true });
+  printWindow.document.open();
+  printWindow.document.write(invoicePreviewHtml.value);
+  printWindow.document.close();
 }
 
 // Función para exportar a Excel
