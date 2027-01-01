@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- PACTUM_INVOICE_TEMPLATE_V1 -->
   <title>Factura - {{entidad.nombre}}</title>
   <style>
     * {
@@ -294,7 +295,7 @@
 
     <!-- Datos de la entidad (ID 12: Kevin GRANCOMERCIAL S.R.L) -->
     <div class="company-info">
-      <div class="company-name">{{entidad.nombre}}</div>
+      <div class="company-name">GRANCOMERCIAL S.R.L</div>
       <div class="company-line">Razón social: Empresa Comercializadora de Bienes de Consumo Alimenticios y de Servicios Logísticos</div>
       <div class="company-line">NIT: {{entidad.codigo_nit}}</div>
       <div class="company-line">Domicilio: {{entidad.direccion}}</div>
@@ -349,7 +350,7 @@
       </div>
     </div>
 
-    <!-- Comprador / Destino -->
+    <!-- Comprador / Destino (dinámico desde /config/json -> datos_facturacion) -->
     <div class="buyer-section">
       <div class="buyer-box">
         <div class="buyer-heading">COMPRADOR / DESTINO</div>
@@ -357,10 +358,7 @@
         <div class="buyer-line">NIE: {{comprador.nie}}</div>
         <div class="buyer-line">Dirección: {{comprador.direccion}}</div>
         <div class="buyer-line">Teléfono: {{comprador.telefono}}</div>
-        <div class="buyer-line">Correo: {{comprador.email}}</div>
         <div class="buyer-line">Cuenta bancaria: {{comprador.cuenta_bancaria}}</div>
-        <div class="buyer-line">Representante: {{comprador.representante}}</div>
-        <div class="buyer-line">Cargo: {{comprador.cargo}}</div>
       </div>
     </div>
 

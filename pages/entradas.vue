@@ -401,9 +401,10 @@ async function fetchContratos() {
   }
 }
 
-// Verifica si existe la plantilla HTML de factura para una entidad.
-// Usa HEAD con fallback a GET cacheado (algunos servidores devuelven 405 a HEAD).
-// Cachea el resultado por id_entidad para no repetir peticiones.
+// Verifica que exista la plantilla HTML de factura para una entidad.
+// Los servidores SPA devuelven 200 OK con el index.html de la app para
+// cualquier ruta inexistente (fallback SPA). Por eso se inspecciona el
+// contenido y se rechaza el shell SPA. El resultado se cachea por id_entidad.
 async function checkEntityTemplate(entityId) {
   const numericId = Number(entityId);
   if (!numericId) return false;
@@ -415,11 +416,34 @@ async function checkEntityTemplate(entityId) {
   let exists = false;
   try {
     const url = `/factura-${numericId}.html`;
-    let res = await fetch(url, { method: 'HEAD' });
-    if (res.status === 405 || res.status === 501) {
-      res = await fetch(url, { method: 'GET', cache: 'force-cache' });
+    const res = await fetch(url, { method: 'GET', cache: 'no-store' });
+
+    if (res.ok) {
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        let redirected = false;
+        try {
+          const requestedPath = new URL(url, window.location.origin).pathname;
+          const finalPath = res.url ? new URL(res.url, window.location.origin).pathname : requestedPath;
+          redirected = finalPath !== requestedPath;
+        } catch {
+          redirected = false;
+        }
+
+        if (!redirected) {
+          const text = await res.text();
+          const hasInvoiceMarkers =
+            text.includes('<!-- PACTUM_INVOICE_TEMPLATE_V1 -->') ||
+            (text.includes('{{') && (text.includes('{{entidad.') || text.includes('{{factura.')));
+
+          const looksLikeSPAShell =
+            /__nuxt|__NUXT__|id=["']__nuxt["']|id=["']app["']|createApp\s*\(|window\.__INITIAL_STATE__|<script[^>]+src=["'][^"']*\/(?:_?nuxt|_?app|assets|chunks|entry)[^"']*["']/i
+              .test(text);
+
+          exists = hasInvoiceMarkers && !looksLikeSPAShell;
+        }
+      }
     }
-    exists = res.ok;
   } catch (e) {
     exists = false;
   }
@@ -442,7 +466,7 @@ async function checkTemplatesForEntries(entradaLists) {
 
 // Determina si se puede generar la factura de una EntradaLista:
 // 1) La lista debe estar relacionada a una entidad.
-// 2) La entidad debe tener su plantilla public/factura-{id_entidad}.html.
+// 2) La entidad debe tener su plantilla public/factura-{id_entidad}.html válida.
 function canGenerateInvoice(entradaLista) {
   const id = getRelatedEntityId(entradaLista);
   if (!id) return false;
@@ -531,7 +555,7 @@ async function fetchEntradas(page = 1) {
 
     // Verificar plantillas de factura para las entidades de esta página.
     // El botón "Generar factura" solo aparecerá cuando la verificación confirme
-    // que existe public/factura-{id_entidad}.html.
+    // que existe public/factura-{id_entidad}.html válida.
     checkTemplatesForEntries(itemsData.value);
   } catch (err) {
     errorBanner.value = { title: 'Error', description: 'No se pudieron cargar las entradas', type: 'error' };
@@ -733,16 +757,77 @@ function escapeInvoiceHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-function compileEntryInvoice(template, entradaLista, entries, entity) {
+// Consume GET /config/json. Se llama antes de compilar la factura.
+async function fetchInvoiceConfig(token) {
+  const res = await fetch(`${config.public.backendHost}/config/json`, {
+    method: 'GET',
+    headers: {
+      Authorization: token,
+      Accept: 'application/json'
+    }
+  });
+
+  if (res.status === 401) {
+    errorBanner.value = {
+      title: 'Sesión Expirada',
+      description: 'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.',
+      type: 'warning'
+    };
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    setTimeout(() => navigateTo('/'), 3000);
+    throw new Error('Sesión Expirada');
+  }
+  if (res.status === 403) {
+    errorBanner.value = {
+      title: 'Acceso Denegado',
+      description: 'No tienes permisos para realizar esta acción o acceder a esta información.',
+      type: 'error'
+    };
+    throw new Error('Acceso Denegado');
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || err.message || `No se pudo cargar la configuración de facturación (${res.status}).`);
+  }
+
+  const data = await res.json().catch(() => ({}));
+  return data && typeof data === 'object' ? data : {};
+}
+
+function compileEntryInvoice(template, entradaLista, entries, entity, configData) {
+  const valorDivisionRaw = Number(configData?.valor_division);
+  const hasValorDivision = Number.isFinite(valorDivisionRaw) && valorDivisionRaw > 0;
+  const valorDivision = hasValorDivision ? valorDivisionRaw : 0;
+
+  const productosConfig = Array.isArray(configData?.productos) ? configData.productos : [];
+  const productById = new Map(
+    productosConfig.map((p) => [Number(p.id_producto), p])
+  );
+
   const invoiceEntries = entries.map((entry) => {
     const quantity = Number(entry.cantidadEntrada) || 0;
     const unitCost = Number(entry.costo ?? entry.producto?.costo) || 0;
-    const unitCostUsd = Number(entry.costo_usd ?? entry.producto?.costo_usd) || 0;
+
+    // costo_usd explícito si existe; si no, se deriva de costo / valor_division
+    const explicitUsd = entry.costo_usd ?? entry.producto?.costo_usd;
+    let unitCostUsd = 0;
+    if (explicitUsd !== null && explicitUsd !== undefined && explicitUsd !== '') {
+      unitCostUsd = Number(explicitUsd) || 0;
+    } else if (hasValorDivision) {
+      unitCostUsd = unitCost / valorDivision;
+    }
+
     const date = entry.fecha ? new Date(entry.fecha) : null;
     const subtotal = quantity * unitCost;
     const subtotalUsd = quantity * unitCostUsd;
+
+    const productId = entry.producto?.id_producto ?? entry.id_producto;
+    const productFromConfig = productById.get(Number(productId));
+    const productName = entry.producto?.nombre || productFromConfig?.nombre || '';
+
     return {
-      producto: entry.producto?.nombre || '',
+      producto: productName,
       codigo: entry.producto?.codigo || '',
       unidad: entry.producto?.unidadMedida || '',
       cantidad: quantity,
@@ -767,6 +852,9 @@ function compileEntryInvoice(template, entradaLista, entries, entity) {
   } catch (error) {
     console.error('No se pudieron leer los datos del usuario para la factura:', error);
   }
+
+  // Comprador dinámico desde /config/json -> datos_facturacion
+  const billing = configData?.datos_facturacion || {};
 
   const data = {
     entidad: {
@@ -794,14 +882,19 @@ function compileEntryInvoice(template, entradaLista, entries, entity) {
       rol: generatedBy.rol || generatedBy.role || ''
     },
     comprador: {
-      nombre: 'CeniTorr S.R.L.',
-      nie: '50004439780',
-      direccion: 'Kilo 12, calle 5ta, #24, Sancti Spíritus, Cuba',
-      telefono: '+53 5408 3778',
-      email: 'companybrothers79@gmail.com',
-      cuenta_bancaria: '1252700056795619',
-      representante: 'Yander García Torres',
-      cargo: 'Administrador'
+      nombre: billing.nombre || '',
+      nie: billing.nie || '',
+      direccion: billing.direccion || '',
+      telefono: billing.telefono || '',
+      email: billing.email || '',
+      cuenta_bancaria: billing.cuenta_bancaria || '',
+      representante: billing.representante || '',
+      cargo: billing.cargo || ''
+    },
+    config: {
+      valor_division: hasValorDivision ? valorDivision : '',
+      productos: productosConfig,
+      datos_facturacion: billing
     },
     factura: {
       numero: entradaLista.id_entrada_lista || '',
@@ -814,7 +907,7 @@ function compileEntryInvoice(template, entradaLista, entries, entity) {
       impuestos: formatInvoiceAmount(0),
       total: formatInvoiceAmount(total),
       total_usd: formatInvoiceAmount(totalUsd),
-      moneda: 'CUP',
+      moneda: configData?.moneda || 'CUP',
       entradas: invoiceEntries
     }
   };
@@ -882,6 +975,9 @@ async function generateEntryInvoice(entradaLista) {
   try {
     const token = localStorage.getItem('token');
 
+    // 0. Consumir GET /config/json antes de generar la factura
+    const invoiceConfig = await fetchInvoiceConfig(token);
+
     // 1. Consumir GET /entidad
     const entityResponse = await fetch(`${config.public.backendHost}/entidad`, {
       headers: {
@@ -929,7 +1025,8 @@ async function generateEntryInvoice(entradaLista) {
     // 3. Cargar la plantilla HTML desde public/factura-{id_entidad}.html
     const templateUrl = `/factura-${entityId}.html`;
     const templateResponse = await fetch(templateUrl, {
-      headers: { Accept: 'text/html' }
+      headers: { Accept: 'text/html' },
+      cache: 'no-store'
     });
 
     if (!templateResponse.ok) {
@@ -941,12 +1038,15 @@ async function generateEntryInvoice(entradaLista) {
       throw new Error(`La plantilla ${templateUrl} está vacía.`);
     }
 
-    // 4. Compilar la factura
-    invoicePreviewHtml.value = compileEntryInvoice(template, entradaLista, entradaLista.entradas, entity);
+    // 4. Compilar la factura con los datos de configuración
+    invoicePreviewHtml.value = compileEntryInvoice(template, entradaLista, entradaLista.entradas, entity, invoiceConfig);
     invoicePreviewTitle.value = `${entity.nombre || 'Entidad'} · EntradaLista #${entradaLista.id_entrada_lista}`;
     errorBanner.value = null;
   } catch (error) {
     console.error('Error al generar la factura de entrada:', error);
+    if (error?.message === 'Sesión Expirada' || error?.message === 'Acceso Denegado') {
+      return;
+    }
     errorBanner.value = {
       title: 'No se pudo generar la factura',
       description: error.message || 'Verifica que la entidad tenga su plantilla HTML en public.',
