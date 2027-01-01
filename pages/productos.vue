@@ -13,6 +13,70 @@
         :description="'Esta acción no se puede deshacer.'" type="warning" @confirm="confirmDeleteProducto"
         @close="showConfirmBanner = false" />
     </div>
+    <div v-if="showPlus30Modal" class="fixed inset-0 z-[9000] flex items-center justify-center bg-black/50 p-4">
+      <section class="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-xl bg-white shadow-2xl">
+        <header class="sticky top-0 z-10 flex items-center justify-between border-b bg-white px-5 py-4">
+          <div>
+            <h2 class="text-xl font-bold text-gray-900">Agregar productos al reporte +30%</h2>
+            <p class="mt-1 text-sm text-gray-600">Los productos agregados se incluirán junto con los productos existentes.</p>
+          </div>
+          <button type="button" @click="closePlus30Modal" aria-label="Cerrar"
+            class="rounded-md px-3 py-1 text-xl text-gray-500 hover:bg-gray-100">×</button>
+        </header>
+        <form class="space-y-5 p-5" @submit.prevent="exportPreciosPlus30(manualPlus30Products)">
+          <p v-if="!manualPlus30Products.length" class="text-sm text-gray-600">
+            No hay productos adicionales guardados. Puedes agregarlos al reporte o generar el documento sin productos extras.
+          </p>
+          <div v-for="(product, index) in manualPlus30Products" :key="index"
+            class="rounded-lg border border-gray-200 p-4">
+            <div class="mb-3 flex items-center justify-between">
+              <h3 class="font-semibold text-gray-800">Producto {{ index + 1 }}</h3>
+              <button type="button" @click="removePlus30Product(index)"
+                class="text-sm font-medium text-red-600 hover:text-red-800">Eliminar</button>
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label class="text-sm font-medium text-gray-700">
+                Nombre
+                <input v-model.trim="product.nombre" type="text" required
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </label>
+              <label class="text-sm font-medium text-gray-700">
+                Unidad de medida
+                <input v-model.trim="product.unidadMedida" type="text" required
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </label>
+              <label class="text-sm font-medium text-gray-700">
+                Costo
+                <input v-model.number="product.costo" type="number" min="0" step="any" required
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </label>
+              <label class="text-sm font-medium text-gray-700">
+                Precio de venta
+                <input v-model.number="product.precio" type="number" min="0" step="any" required
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-purple-500" />
+              </label>
+            </div>
+            <p class="mt-3 text-sm text-gray-600">
+              Precio con +30%: <span class="font-semibold">{{ formatPlus30Currency(Number(product.costo) * 1.3) }}</span>
+            </p>
+          </div>
+          <button type="button" @click="addPlus30Product"
+            class="rounded-lg border border-purple-300 px-4 py-2 font-medium text-purple-700 hover:bg-purple-50">
+            + Agregar otro producto
+          </button>
+          <footer class="flex flex-wrap justify-end gap-3 border-t pt-4">
+            <button type="button" @click="closePlus30Modal"
+              class="rounded-lg bg-gray-100 px-5 py-2 font-medium text-gray-700 hover:bg-gray-200">
+              Cancelar
+            </button>
+            <button type="submit" :disabled="isExportingPlus30"
+              class="rounded-lg bg-purple-600 px-5 py-2 font-medium text-white hover:bg-purple-700 disabled:cursor-wait disabled:opacity-60">
+              {{ isExportingPlus30 ? 'Generando documento...' : 'Generar documento' }}
+            </button>
+          </footer>
+        </form>
+      </section>
+    </div>
     <!-- Barra de búsqueda y filtros -->
     <div v-if="activeTab === 'productos'" class="w-[95%] mx-auto px-4 py-4 md:py-4 mt-20 md:mt-0">
       <div class="bg-white rounded-lg shadow-md p-4">
@@ -89,7 +153,7 @@
             Reporte IPV Existencia
           </button>
           <!-- Nuevo botón para administradores: Exportar Precios +30% -->
-          <button v-if="isAdmin" @click="exportPreciosPlus30"
+          <button v-if="isAdmin" @click="openPlus30Modal"
             class="px-6 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 transition-colors flex items-center">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24"
               stroke="currentColor">
@@ -259,6 +323,10 @@ const itemsPorPage = ref(10);
 const currentPage = ref(1);
 const isLoading = ref(false);
 const showModal = ref(false);
+const showPlus30Modal = ref(false);
+const isExportingPlus30 = ref(false);
+const manualPlus30Products = ref([]);
+const plus30ProductsStorageKey = 'productos_adicionales_reporte_plus_30';
 const selectedProducto = ref(null);
 const isEditing = ref(false);
 const productSubmitting = ref(false);
@@ -267,6 +335,84 @@ const errorBanner = ref(null);
 const showConfirmBanner = ref(false);
 const productoAEliminar = ref(null);
 const activeTab = ref('productos');
+
+watch(manualPlus30Products, persistPlus30Products, { deep: true });
+
+function createPlus30Product() {
+  return { nombre: '', unidadMedida: '', costo: '', precio: '' };
+}
+
+function persistPlus30Products(products) {
+  const productsWithData = products.filter((product) => (
+    product.nombre.trim() ||
+    product.unidadMedida.trim() ||
+    product.costo !== '' ||
+    product.precio !== ''
+  ));
+  try {
+    if (productsWithData.length) {
+      localStorage.setItem(plus30ProductsStorageKey, JSON.stringify(productsWithData));
+    } else {
+      localStorage.removeItem(plus30ProductsStorageKey);
+    }
+  } catch (error) {
+    console.error('Error al guardar los productos adicionales del reporte +30%:', error);
+    errorBanner.value = {
+      title: 'No se pudieron guardar los productos',
+      description: 'El almacenamiento local no está disponible. Los productos adicionales no se conservarán.',
+      type: 'error'
+    };
+  }
+}
+
+function openPlus30Modal() {
+  errorBanner.value = null;
+  try {
+    const savedProducts = localStorage.getItem(plus30ProductsStorageKey);
+    if (savedProducts === null) {
+      manualPlus30Products.value = [createPlus30Product()];
+    } else {
+      const parsedProducts = JSON.parse(savedProducts);
+      if (!Array.isArray(parsedProducts)) {
+        throw new Error('El formato de los productos guardados no es válido.');
+      }
+      manualPlus30Products.value = parsedProducts.map((product) => ({
+        nombre: String(product.nombre || ''),
+        unidadMedida: String(product.unidadMedida || ''),
+        costo: product.costo ?? '',
+        precio: product.precio ?? ''
+      }));
+    }
+    showPlus30Modal.value = true;
+  } catch (error) {
+    console.error('Error al cargar los productos adicionales del reporte +30%:', error);
+    errorBanner.value = {
+      title: 'No se pudieron cargar los productos guardados',
+      description: 'Revisa el almacenamiento local o elimina los datos guardados para continuar.',
+      type: 'error'
+    };
+  }
+}
+
+function addPlus30Product() {
+  manualPlus30Products.value.push(createPlus30Product());
+}
+
+function removePlus30Product(index) {
+  manualPlus30Products.value.splice(index, 1);
+}
+
+function closePlus30Modal() {
+  showPlus30Modal.value = false;
+}
+
+function formatPlus30Currency(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '';
+  const parts = number.toFixed(2).split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return '$' + parts.join(',');
+}
 
 // Estado para Ventas
 const ventasData = ref([]);
@@ -443,8 +589,14 @@ const productosColumns = [
   { key: 'precio_usd', label: 'Precio USD' },
   { key: 'costo_usd', label: 'Costo USD' },
   { key: 'tipoProducto', label: 'Tipo de Producto' },
-  { key: 'cantidadExistencia', label: 'Existencia' }
+  { key: 'cantidadExistencia', label: 'Existencia', format: formatExistence }
 ];
+function formatExistence(value) {
+  const quantity = Number(value);
+  const displayedQuantity = Number.isFinite(quantity) ? Math.trunc(quantity / 10) : 0;
+  return String(displayedQuantity).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
 const deleteIcon = {
   render() {
     return h('svg', {
@@ -1175,23 +1327,38 @@ async function exportToExcelWithVentasCompras() {
 }
 
 // Nueva función para exportar Precios +30% (solo administradores)
-async function exportPreciosPlus30() {
+async function exportPreciosPlus30(additionalProducts = []) {
+  if (isExportingPlus30.value) return;
+  isExportingPlus30.value = true;
   errorBanner.value = {
     title: 'Consultando datos',
     description: 'Se están consultando los datos, la descarga comenzará en breve.',
     type: 'info'
   };
 
-  // helper para formatear números con separador de miles en espacio y anteponer signo $
-  const formatNumberWithSpaces = (num) => {
-    const n = Number(num);
-    if (isNaN(n)) return '';
-    const parts = n.toFixed(2).split('.');
-    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    return '$' + parts.join(',');
-  };
-
   try {
+    const additionalRows = additionalProducts.map((product) => ({
+      nombre: String(product.nombre || '').trim(),
+      unidadMedida: String(product.unidadMedida || '').trim(),
+      costo: Number(product.costo),
+      precio: Number(product.precio)
+    }));
+    if (additionalRows.some((product) => (
+      !product.nombre ||
+      !product.unidadMedida ||
+      !Number.isFinite(product.costo) ||
+      product.costo < 0 ||
+      !Number.isFinite(product.precio) ||
+      product.precio < 0
+    ))) {
+      errorBanner.value = {
+        title: 'Datos incompletos',
+        description: 'Completa el nombre, la unidad de medida, el costo y el precio de cada producto.',
+        type: 'error'
+      };
+      return;
+    }
+
     const token = localStorage.getItem('token');
     const config = useRuntimeConfig();
 
@@ -1255,16 +1422,25 @@ async function exportPreciosPlus30() {
     const data = await response.json();
 
     // Filtrar solo productos con cantidadExistencia > 0 y mapear con las columnas solicitadas
-    const exportData = data.data
+    const exportData = (Array.isArray(data.data) ? data.data : [])
       .filter(item => Number(item.cantidadExistencia || 0) > 0)
       .map(item => ({
         'Producto': item.nombre,
         'UM': item.unidadMedida,
-        'P.Costo': formatNumberWithSpaces(item.precio_inspectores_cup),
-        'Hasta +30%': formatNumberWithSpaces(Number(item.precio_inspectores_cup) * 1.3),
-        'P.Venta': formatNumberWithSpaces(item.precio),
+        'P.Costo': formatPlus30Currency(item.precio_inspectores_cup),
+        'Hasta +30%': formatPlus30Currency(Number(item.precio_inspectores_cup) * 1.3),
+        'P.Venta': formatPlus30Currency(item.precio),
         'F.Venc': ''
       }));
+
+    exportData.push(...additionalRows.map((product) => ({
+      'Producto': product.nombre,
+      'UM': product.unidadMedida,
+      'P.Costo': formatPlus30Currency(product.costo),
+      'Hasta +30%': formatPlus30Currency(product.costo * 1.3),
+      'P.Venta': formatPlus30Currency(product.precio),
+      'F.Venc': ''
+    })));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
     const workbook = XLSX.utils.book_new();
@@ -1273,6 +1449,7 @@ async function exportPreciosPlus30() {
     XLSX.writeFile(workbook, `precios_mas_30_${date}.xlsx`);
 
     errorBanner.value = null;
+    closePlus30Modal();
   } catch (error) {
     console.error('Error al exportar precios +30%:', error);
     errorBanner.value = {
@@ -1280,6 +1457,8 @@ async function exportPreciosPlus30() {
       description: 'Ocurrió un error al exportar los datos.',
       type: 'error'
     };
+  } finally {
+    isExportingPlus30.value = false;
   }
 }
 </script>
