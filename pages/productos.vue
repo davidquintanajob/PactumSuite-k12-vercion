@@ -89,7 +89,7 @@
             Reporte IPV Existencia
           </button>
           <!-- Nuevo botón para administradores: Exportar Precios +30% -->
-          <button v-if="isAdmin" @click="exportPreciosPlus30"
+          <button v-if="isAdmin" @click="openPreciosPlus30Modal"
             class="px-6 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 transition-colors flex items-center">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24"
               stroke="currentColor">
@@ -229,6 +229,78 @@
         :items-per-page="itemsPorPage" :current-page="ventasCurrentPage" :is-loading="ventasLoading"
         @page-change="handleVentasPageChange" />
     </div>
+      <div v-if="showPreciosPlus30Modal"
+        class="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 p-4" @click.self="showPreciosPlus30Modal = false">
+        <section class="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-lg bg-white p-6 shadow-xl"
+          role="dialog" aria-modal="true" aria-labelledby="precios-plus-30-title">
+          <div class="mb-5 flex items-start justify-between gap-4">
+            <div>
+              <h2 id="precios-plus-30-title" class="text-xl font-bold text-gray-900">Productos adicionales +30%</h2>
+              <p class="mt-1 text-sm text-gray-600">Los productos guardados se incluirán en futuros reportes hasta que los elimines.</p>
+            </div>
+            <button type="button" @click="showPreciosPlus30Modal = false"
+              class="rounded px-2 py-1 text-gray-500 hover:bg-gray-100" aria-label="Cerrar">✕</button>
+          </div>
+
+          <div class="mb-6 rounded-lg border border-gray-200 p-4">
+            <h3 class="mb-3 font-semibold text-gray-800">Agregar producto</h3>
+            <form @submit.prevent="addCustomPreciosPlus30Product"
+              class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label class="text-sm font-medium text-gray-700">
+                Nombre
+                <input v-model="newPreciosPlus30Product.producto" required maxlength="120"
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+              </label>
+              <label class="text-sm font-medium text-gray-700">
+                Unidad de medida
+                <input v-model="newPreciosPlus30Product.unidadMedida" required maxlength="40"
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+              </label>
+              <label class="text-sm font-medium text-gray-700">
+                Costo
+                <input v-model="newPreciosPlus30Product.costo" type="number" min="0" step="any" required
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+              </label>
+              <label class="text-sm font-medium text-gray-700">
+                Precio de venta
+                <input v-model="newPreciosPlus30Product.precioVenta" type="number" min="0" step="any" required
+                  class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+              </label>
+              <div class="sm:col-span-2">
+                <button type="submit"
+                  class="rounded-lg bg-blue-600 px-4 py-2 text-white transition-colors hover:bg-blue-700">
+                  Agregar producto
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div>
+            <h3 class="mb-3 font-semibold text-gray-800">Productos que se incluirán ({{ customPreciosPlus30Products.length }})</h3>
+            <p v-if="customPreciosPlus30Products.length === 0" class="rounded bg-gray-50 p-4 text-sm text-gray-600">
+              Aún no hay productos adicionales guardados.
+            </p>
+            <ul v-else class="space-y-2">
+              <li v-for="(product, index) in customPreciosPlus30Products" :key="`${product.producto}-${index}`"
+                class="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-200 p-3">
+                <div class="text-sm">
+                  <span class="font-semibold">{{ product.producto }}</span>
+                  <span class="text-gray-600"> · {{ product.unidadMedida }} · Costo: {{ product.costo }} · Precio: {{ product.precioVenta }}</span>
+                </div>
+                <button type="button" @click="removeCustomPreciosPlus30Product(index)"
+                  class="rounded px-3 py-1 text-sm text-red-700 hover:bg-red-50">Quitar</button>
+              </li>
+            </ul>
+          </div>
+
+          <div class="mt-6 flex flex-wrap justify-end gap-2">
+            <button type="button" @click="showPreciosPlus30Modal = false"
+              class="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-50">Cancelar</button>
+            <button type="button" @click="generatePreciosPlus30"
+              class="rounded-lg bg-purple-600 px-4 py-2 text-white hover:bg-purple-700">Generar documento</button>
+          </div>
+        </section>
+      </div>
     <!-- Modal de Producto -->
     <ProductoModal v-model="showModal" :producto="selectedProducto" :is-editing="isEditing" :is-viewing="isViewing"
       :is-loading="productSubmitting" @submit="handleSubmit" />
@@ -267,6 +339,15 @@ const errorBanner = ref(null);
 const showConfirmBanner = ref(false);
 const productoAEliminar = ref(null);
 const activeTab = ref('productos');
+const showPreciosPlus30Modal = ref(false);
+const customPreciosPlus30Products = ref([]);
+const newPreciosPlus30Product = ref({
+  producto: '',
+  unidadMedida: '',
+  costo: '',
+  precioVenta: ''
+});
+const preciosPlus30StorageKey = 'productos_adicionales_precios_plus_30';
 
 // Estado para Ventas
 const ventasData = ref([]);
@@ -618,7 +699,94 @@ const handleRowClick = (item) => {
 
 onMounted(() => {
   fetchProductos();
+  try {
+    const storedProducts = localStorage.getItem(preciosPlus30StorageKey);
+    if (storedProducts) {
+      const parsedProducts = JSON.parse(storedProducts);
+      if (!Array.isArray(parsedProducts)) {
+        throw new Error('El formato guardado no es válido.');
+      }
+      customPreciosPlus30Products.value = parsedProducts.filter(product =>
+        product &&
+        typeof product.producto === 'string' &&
+        product.producto.trim() &&
+        typeof product.unidadMedida === 'string' &&
+        product.unidadMedida.trim() &&
+        Number.isFinite(Number(product.costo)) &&
+        Number(product.costo) >= 0 &&
+        Number.isFinite(Number(product.precioVenta)) &&
+        Number(product.precioVenta) >= 0
+      ).map(product => ({
+        producto: product.producto.trim(),
+        unidadMedida: product.unidadMedida.trim(),
+        costo: Number(product.costo),
+        precioVenta: Number(product.precioVenta)
+      }));
+    }
+  } catch (error) {
+    console.error('Error al cargar productos adicionales del reporte +30%:', error);
+    errorBanner.value = {
+      title: 'Error al cargar productos guardados',
+      description: 'No se pudieron leer los productos adicionales guardados en este navegador.',
+      type: 'error'
+    };
+  }
 });
+
+function openPreciosPlus30Modal() {
+  showPreciosPlus30Modal.value = true;
+}
+
+function saveCustomPreciosPlus30Products(products) {
+  try {
+    localStorage.setItem(preciosPlus30StorageKey, JSON.stringify(products));
+    customPreciosPlus30Products.value = products;
+    return true;
+  } catch (error) {
+    console.error('Error al guardar productos adicionales del reporte +30%:', error);
+    errorBanner.value = {
+      title: 'Error al guardar',
+      description: 'No se pudieron guardar los productos adicionales en este navegador.',
+      type: 'error'
+    };
+    return false;
+  }
+}
+
+function addCustomPreciosPlus30Product() {
+  const producto = newPreciosPlus30Product.value.producto.trim();
+  const unidadMedida = newPreciosPlus30Product.value.unidadMedida.trim();
+  const costo = Number(newPreciosPlus30Product.value.costo);
+  const precioVenta = Number(newPreciosPlus30Product.value.precioVenta);
+  if (!producto || !unidadMedida || newPreciosPlus30Product.value.costo === '' ||
+      newPreciosPlus30Product.value.precioVenta === '' ||
+      !Number.isFinite(costo) || costo < 0 || !Number.isFinite(precioVenta) || precioVenta < 0) {
+    errorBanner.value = {
+      title: 'Datos incompletos',
+      description: 'Ingresa el nombre, la unidad de medida, el costo y un precio de venta válido (mayor o igual a cero).',
+      type: 'warning'
+    };
+    return;
+  }
+
+  const product = { producto, unidadMedida, costo, precioVenta };
+  if (saveCustomPreciosPlus30Products([...customPreciosPlus30Products.value, product])) {
+    newPreciosPlus30Product.value = { producto: '', unidadMedida: '', costo: '', precioVenta: '' };
+    errorBanner.value = null;
+  }
+}
+
+function removeCustomPreciosPlus30Product(index) {
+  const products = customPreciosPlus30Products.value.filter((_, productIndex) => productIndex !== index);
+  if (saveCustomPreciosPlus30Products(products)) {
+    errorBanner.value = null;
+  }
+}
+
+async function generatePreciosPlus30() {
+  showPreciosPlus30Modal.value = false;
+  await exportPreciosPlus30Document();
+}
 
 const handleSubmit = async (producto) => {
   productSubmitting.value = true;
@@ -1175,7 +1343,7 @@ async function exportToExcelWithVentasCompras() {
 }
 
 // Exporta el listado de precios con un incremento del 30% sobre el costo CUP.
-async function exportPreciosPlus30() {
+async function exportPreciosPlus30Document() {
   errorBanner.value = {
     title: 'Consultando datos',
     description: 'Se están consultando los datos, la descarga comenzará en breve.',
@@ -1245,7 +1413,7 @@ async function exportPreciosPlus30() {
 
     const data = await response.json();
 
-    // Filtrar solo productos con cantidadExistencia > 0 y mapear con las columnas solicitadas
+    // Combinar productos existentes con los adicionales guardados para este reporte.
     const exportData = (Array.isArray(data.data) ? data.data : [])
       .filter(item => Number(item.cantidadExistencia || 0) > 0)
       .map(item => ({
@@ -1254,12 +1422,19 @@ async function exportPreciosPlus30() {
         costo: Number(item.costo) || 0,
         precioMas30: (Number(item.costo) || 0) * 1.3,
         precioVenta: Number(item.precio) || 0
-      }));
+      }))
+      .concat(customPreciosPlus30Products.value.map(item => ({
+        producto: item.producto,
+        unidadMedida: item.unidadMedida,
+        costo: item.costo,
+        precioMas30: item.costo * 1.3,
+        precioVenta: item.precioVenta
+      })));
 
     if (exportData.length === 0) {
       errorBanner.value = {
         title: 'Sin datos',
-        description: 'No hay productos con existencia para incluir en el reporte.',
+        description: 'No hay productos con existencia ni productos adicionales para incluir en el reporte.',
         type: 'warning'
       };
       return;
