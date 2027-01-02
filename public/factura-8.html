@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- PACTUM_INVOICE_TEMPLATE_V1 -->
+  <title>Factura Comercial - {{entidad.nombre}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Times New Roman", Times, Georgia, serif;
+      color: #111111;
+      background: #ffffff;
+      padding: 18px 22px;
+      font-size: 11.5px;
+      line-height: 1.25;
+    }
+
+    .invoice-page {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    /* Título principal */
+    .main-title {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+
+    /* Filas superiores */
+    .header-grid {
+      display: grid;
+      grid-template-columns: 230px 1fr 310px;
+      gap: 8px;
+      margin-bottom: 6px;
+      align-items: stretch;
+    }
+
+    .box {
+      border: 1px solid #111111;
+      padding: 6px 8px;
+    }
+
+    /* Caja logo / nombre emisor */
+    .logo-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 8px 6px;
+      min-height: 105px;
+    }
+
+    .logo-main {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #2b2b2b;
+      text-shadow: 1px 1px 0 #b5b5b5;
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+
+    .logo-sub {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #2b2b2b;
+      text-shadow: 1px 1px 0 #b5b5b5;
+    }
+
+    /* Datos emisor */
+    .issuer-box {
+      font-size: 11px;
+      line-height: 1.3;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .issuer-name {
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .issuer-line {
+      white-space: pre-line;
+    }
+
+    .issuer-nit {
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* Datos factura */
+    .meta-box {
+      font-size: 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1px;
+    }
+
+    .meta-row {
+      display: grid;
+      grid-template-columns: 135px 1fr;
+      gap: 4px;
+    }
+
+    .meta-label {
+      font-weight: 700;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .meta-value {
+      font-weight: 400;
+      text-align: center;
+      border-bottom: 1px dotted transparent;
+    }
+
+    /* Bloque comprador */
+    .buyer-box {
+      border: 1px solid #111111;
+      padding: 6px 8px 5px 8px;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+
+    .buyer-title {
+      font-weight: 700;
+      margin-bottom: 3px;
+      font-size: 11.5px;
+    }
+
+    .buyer-grid {
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      gap: 8px;
+    }
+
+    .buyer-left {
+      display: grid;
+      grid-template-columns: 75px 1fr;
+      row-gap: 2px;
+      column-gap: 4px;
+    }
+
+    .buyer-right {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .buyer-label {
+      font-weight: 700;
+    }
+
+    .buyer-country {
+      text-align: right;
+      margin-top: 4px;
+      font-size: 11px;
+      padding-right: 8px;
+    }
+
+    /* Tabla de productos */
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid #111111;
+      margin-bottom: 8px;
+      table-layout: fixed;
+    }
+
+    .items-table thead th {
+      border-bottom: 1px solid #111111;
+      border-right: 1px solid #111111;
+      padding: 4px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: center;
+      vertical-align: middle;
+      background: #ffffff;
+    }
+
+    .items-table thead th:last-child {
+      border-right: none;
+    }
+
+    .items-table tbody td {
+      padding: 4px 5px;
+      font-size: 10.5px;
+      vertical-align: top;
+      border-right: none;
+    }
+
+    .col-no { width: 3.5%; }
+    .col-codigo { width: 13%; }
+    .col-desc { width: 29%; }
+    .col-um { width: 5%; }
+    .col-cant { width: 8.5%; }
+    .col-precio { width: 9.5%; }
+    .col-imp-usd { width: 12%; }
+    .col-imp-mn { width: 13.5%; }
+
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .text-left { text-align: left; }
+
+    /* Numeración consecutiva automática de filas */
+    .items-table tbody {
+      counter-reset: row-counter;
+    }
+
+    .items-table tbody tr.item-row {
+      counter-increment: row-counter;
+    }
+
+    .items-table tbody tr.item-row td.no-cell::before {
+      content: counter(row-counter);
+    }
+
+    .items-spacer-row td {
+      height: 260px;
+      border-top: none;
+    }
+
+    /* Bloque inferior: pago y totales */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 47% 1fr;
+      border: 1px solid #111111;
+      margin-bottom: 4px;
+    }
+
+    .pay-box {
+      border-right: 1px solid #111111;
+      padding: 4px 6px;
+      font-size: 10.5px;
+    }
+
+    .pay-title {
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .pay-currency {
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .pay-line {
+      line-height: 1.25;
+    }
+
+    .totals-box {
+      padding: 4px 8px;
+      font-size: 10.5px;
+    }
+
+    .totals-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      line-height: 1.3;
+    }
+
+    .totals-label {
+      text-align: right;
+      font-weight: 700;
+    }
+
+    .totals-label-normal {
+      text-align: right;
+      font-weight: 400;
+    }
+
+    .totals-value {
+      text-align: right;
+      min-width: 110px;
+      white-space: nowrap;
+    }
+
+    .totals-highlight {
+      margin-top: 2px;
+      font-weight: 700;
+    }
+
+    /* Observaciones */
+    .obs-box {
+      border: 1px solid #111111;
+      border-top: none;
+      padding: 4px 6px;
+      font-size: 10.5px;
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    /* Firmas */
+    .signatures-table {
+      width: 100%;
+      border-collapse: collapse;
+      border: 1px solid #111111;
+      margin-bottom: 4px;
+      table-layout: fixed;
+    }
+
+    .signatures-table th {
+      border-bottom: 1px solid #111111;
+      border-right: 1px solid #111111;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: left;
+      padding: 3px 6px;
+      background: #ffffff;
+    }
+
+    .signatures-table th:last-child {
+      border-right: none;
+    }
+
+    .signatures-table td {
+      border-right: 1px solid #111111;
+      padding: 3px 6px 6px 6px;
+      font-size: 10.5px;
+      vertical-align: top;
+    }
+
+    .signatures-table td:last-child {
+      border-right: none;
+    }
+
+    .sig-line {
+      margin-top: 12px;
+      border-top: 1px solid #111111;
+      width: 92%;
+      padding-top: 2px;
+      font-size: 10px;
+      text-align: center;
+    }
+
+    /* Almacén */
+    .warehouse-box {
+      border: 1px solid #111111;
+    }
+
+    .warehouse-title {
+      text-align: center;
+      font-weight: 700;
+      font-size: 10.5px;
+      border-bottom: 1px solid #111111;
+      padding: 2px 4px;
+      background: #ffffff;
+    }
+
+    .warehouse-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .warehouse-col {
+      padding: 4px 6px 8px 6px;
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+
+    .warehouse-col:first-child {
+      border-right: 1px solid #111111;
+    }
+
+    .warehouse-heading {
+      font-weight: 700;
+      margin-bottom: 1px;
+    }
+
+    @media print {
+      body {
+        padding: 8px 10px;
+      }
+      .items-spacer-row td {
+        height: 240px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-page">
+    <!-- Título -->
+    <div class="main-title">FACTURA COMERCIAL</div>
+
+    <!-- Encabezado: logo, emisor, datos factura -->
+    <div class="header-grid">
+      <div class="box logo-box">
+        <div class="logo-main">SERLOVEM</div>
+        <div class="logo-sub">S.U.R.L.</div>
+      </div>
+
+      <div class="box issuer-box">
+        <div class="issuer-name">{{entidad.nombre}}</div>
+        <div class="issuer-line">{{entidad.direccion}}</div>
+        <div class="issuer-line">Tel: {{entidad.telefono}}</div>
+        <div class="issuer-nit">NIT: {{entidad.codigo_nit}}</div>
+      </div>
+
+      <div class="box meta-box">
+        <div class="meta-row">
+          <span class="meta-label">No. Factura :</span>
+          <span class="meta-value">{{factura.numero}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Fecha :</span>
+          <span class="meta-value">{{factura.fecha}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Referencia :</span>
+          <span class="meta-value">{{factura.referencia}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Fact Prov :</span>
+          <span class="meta-value">{{factura.fact_prov}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Condición de Pago :</span>
+          <span class="meta-value">Pago en el Exterior</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Fecha Vencimiento :</span>
+          <span class="meta-value">{{factura.fecha}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Sol.Importación :</span>
+          <span class="meta-value">{{factura.sol_importacion}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">DM :</span>
+          <span class="meta-value">{{factura.dm}}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Comprador (dinámico desde /config/json -> datos_facturacion) -->
+    <div class="buyer-box">
+      <div class="buyer-title">Comprador:</div>
+      <div class="buyer-grid">
+        <div class="buyer-left">
+          <span class="buyer-label">Nombre:</span>
+          <span>{{comprador.nombre}}</span>
+
+          <span class="buyer-label">Dirección:</span>
+          <span>{{comprador.direccion}}</span>
+
+          <span class="buyer-label">Teléfono:</span>
+          <span>{{comprador.telefono}}</span>
+        </div>
+        <div class="buyer-right">
+          <div><span class="buyer-label">Nit:</span> {{comprador.nie}}</div>
+          <div><span class="buyer-label">Cuenta bancaria:</span> {{comprador.cuenta_bancaria}}</div>
+        </div>
+      </div>
+      <div class="buyer-country">Cuba</div>
+    </div>
+
+    <!-- Tabla de productos -->
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th class="col-no">No.</th>
+          <th class="col-codigo">Código</th>
+          <th class="col-desc">Descripción</th>
+          <th class="col-um">UM</th>
+          <th class="col-cant">Cantidad</th>
+          <th class="col-precio">Precio USD</th>
+          <th class="col-imp-usd">Importe USD</th>
+          <th class="col-imp-mn">Importe MN</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each factura.entradas}}
+        <tr class="item-row">
+          <td class="text-center no-cell"></td>
+          <td class="text-left">{{codigo}}</td>
+          <td class="text-left">{{producto}}</td>
+          <td class="text-center">{{unidad}}</td>
+          <td class="text-right">{{cantidad}}</td>
+          <td class="text-right">{{costo_usd_unitario}}</td>
+          <td class="text-right">{{subtotal_usd}}</td>
+          <td class="text-right">{{subtotal}}</td>
+        </tr>
+        {{/each}}
+        <tr class="items-spacer-row">
+          <td colspan="8"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Pago y totales -->
+    <div class="bottom-grid">
+      <div class="pay-box">
+        <div class="pay-title">Paguese a:</div>
+        <div class="pay-currency">CUP</div>
+        <div class="pay-line">Titular: {{entidad.nombre}}</div>
+        <div class="pay-line">Número: {{entidad.cuenta_bancaria}}</div>
+        <div class="pay-line">Banco Metropolitano S.A, Sucursal 264</div>
+
+        <div class="pay-currency" style="margin-top: 4px;">USD</div>
+        <div class="pay-line">Titular: MPM SERLOVEM SURL OPER FGNE</div>
+        <div class="pay-line">Número: 0626134000030035</div>
+        <div class="pay-line">Banco de Crédito y Comercio (BANDEC).Sucursal 2611</div>
+      </div>
+
+      <div class="totals-box">
+        <div class="totals-row">
+          <span class="totals-label-normal">Arancel:</span>
+          <span class="totals-value">{{factura.arancel}}</span>
+        </div>
+        <div class="totals-row">
+          <span class="totals-label-normal">Servicio de aduana:</span>
+          <span class="totals-value">{{factura.servicio_aduana}}</span>
+        </div>
+        <div class="totals-row">
+          <span class="totals-label-normal">Almacenaje:</span>
+          <span class="totals-value">{{factura.almacenaje}}</span>
+        </div>
+        <div class="totals-row">
+          <span class="totals-label-normal">Otros Gastos:</span>
+          <span class="totals-value">{{factura.otros_gastos}}</span>
+        </div>
+
+        <div class="totals-row totals-highlight">
+          <span class="totals-label">Total factura:</span>
+          <span class="totals-value">{{factura.total}} CUP</span>
+        </div>
+        <div class="totals-row totals-highlight">
+          <span class="totals-label">Pago directo al proveedor:</span>
+          <span class="totals-value">{{factura.total_usd}} USD</span>
+        </div>
+        <div class="totals-row totals-highlight">
+          <span class="totals-label">Importe a pagar a Serlovem (CUP):</span>
+          <span class="totals-value">{{factura.importe_pagar_cup}}</span>
+        </div>
+        <div class="totals-row totals-highlight">
+          <span class="totals-label">Importe a Pagar a Serlovem (USD):</span>
+          <span class="totals-value">{{factura.importe_pagar_usd}}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Observaciones -->
+    <div class="obs-box">
+      <div><strong>Observaciones:</strong> {{factura.nota}}</div>
+      <div><strong>No.Pedido Venta:</strong> {{factura.no_pedido_venta}}</div>
+    </div>
+
+    <!-- Firmas Facturación / Contabilidad / Recibe -->
+    <table class="signatures-table">
+      <thead>
+        <tr>
+          <th>Facturación:</th>
+          <th>Contabilidad:</th>
+          <th>Recibe:</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <div><strong>Nombre:</strong> {{generador.nombre}}</div>
+            <div><strong>Cargo:</strong> {{generador.cargo}}</div>
+            <div><strong>Fecha:</strong> {{factura.fecha}}</div>
+            <div><strong>Firma:</strong></div>
+            <div class="sig-line">&nbsp;</div>
+          </td>
+          <td>
+            <div><strong>Nombre:</strong> {{comprador.contabilidad_nombre}}</div>
+            <div><strong>Cargo:</strong> {{comprador.contabilidad_cargo}}</div>
+            <div><strong>Fecha:</strong> {{factura.fecha}}</div>
+            <div><strong>Firma:</strong></div>
+            <div class="sig-line">&nbsp;</div>
+          </td>
+          <td>
+            <div><strong>Nombre:</strong> {{comprador.nombre}}</div>
+            <div><strong>Cargo:</strong></div>
+            <div><strong>Fecha:</strong> {{factura.fecha}}</div>
+            <div><strong>Firma:</strong></div>
+            <div class="sig-line">&nbsp;</div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Almacén -->
+    <div class="warehouse-box">
+      <div class="warehouse-title">ALMACEN</div>
+      <div class="warehouse-grid">
+        <div class="warehouse-col">
+          <div class="warehouse-heading">Entrega:</div>
+          <div><strong>Nombre:</strong></div>
+          <div><strong>Cargo:</strong></div>
+          <div><strong>Fecha:</strong></div>
+          <div><strong>Firma:</strong></div>
+        </div>
+        <div class="warehouse-col">
+          <div class="warehouse-heading">Recibe:</div>
+          <div><strong>Nombre:</strong></div>
+          <div><strong>Cargo:</strong></div>
+          <div><strong>Fecha:</strong></div>
+          <div><strong>Firma:</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

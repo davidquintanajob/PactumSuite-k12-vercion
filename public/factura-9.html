@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- PACTUM_INVOICE_TEMPLATE_V1 -->
+  <title>Factura / Invoice - {{entidad.nombre}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #1f1f1f;
+      background-color: #ffffff;
+      padding: 28px 36px;
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+
+    .invoice-page {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    /* ===== Cabecera ===== */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid #1d5b9e;
+      margin-bottom: 16px;
+    }
+
+    .company-block {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .company-logo {
+      width: 78px;
+      height: auto;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .company-details {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .company-name {
+      font-size: 20px;
+      font-weight: 700;
+      color: #1d4f82;
+      margin-bottom: 2px;
+    }
+
+    .company-meta {
+      font-size: 11px;
+      color: #333333;
+    }
+
+    .invoice-header-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .invoice-main-title {
+      font-size: 26px;
+      font-weight: 700;
+      color: #1d5b9e;
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+    }
+
+    .invoice-number-line {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1a1a1a;
+      margin-bottom: 3px;
+    }
+
+    .invoice-date-line {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    /* ===== Sección superior 2 columnas ===== */
+    .parties-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      margin-bottom: 14px;
+    }
+
+    .section-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1d5b9e;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+      letter-spacing: 0.2px;
+    }
+
+    .section-label-sub {
+      font-size: 10.5px;
+      font-style: italic;
+      color: #1d5b9e;
+      font-weight: 400;
+      margin-bottom: 4px;
+    }
+
+    .party-bold {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #1a1a1a;
+      margin-bottom: 2px;
+    }
+
+    .party-text {
+      font-size: 11.5px;
+      color: #333333;
+      margin-bottom: 2px;
+    }
+
+    .rep-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #1d5b9e;
+      margin-top: 6px;
+      margin-bottom: 1px;
+    }
+
+    .rep-name {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    .payer-divider {
+      border-bottom: 1.5px solid #333333;
+      width: 82%;
+      margin: 8px 0 6px 0;
+    }
+
+    .small-note {
+      font-size: 10px;
+      color: #333333;
+      line-height: 1.35;
+      margin-bottom: 5px;
+    }
+
+    .centered-note {
+      text-align: center;
+      font-size: 11px;
+      font-style: italic;
+      color: #555555;
+      margin: 10px 0 14px 0;
+    }
+
+    /* ===== Tabla de productos ===== */
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 4px;
+      table-layout: fixed;
+    }
+
+    .items-table thead th {
+      background-color: #1d4f82;
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 7px 8px;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .items-table thead th:first-child {
+      text-align: left;
+    }
+
+    .items-table thead th:last-child {
+      text-align: right;
+    }
+
+    .items-table tbody td {
+      padding: 8px 8px;
+      font-size: 11px;
+      color: #1a1a1a;
+      border-bottom: 1px solid #d9d9d9;
+      vertical-align: middle;
+      height: 28px;
+    }
+
+    .col-desc { width: 24%; }
+    .col-marca { width: 14%; }
+    .col-formato { width: 20%; }
+    .col-weight { width: 8%; }
+    .col-qty { width: 8%; }
+    .col-price { width: 12%; }
+    .col-total { width: 14%; }
+
+    .text-left { text-align: left; }
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .fw-bold { font-weight: 700; }
+
+    /* ===== Totales ===== */
+    .totals-container {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .subtotal-row {
+      display: flex;
+      justify-content: space-between;
+      width: 300px;
+      padding: 4px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    .total-usd-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 320px;
+      background-color: #1d4f82;
+      color: #ffffff;
+      padding: 7px 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    /* ===== Sección media (Condiciones + Caja azul) ===== */
+    .middle-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 36px;
+      margin-bottom: 16px;
+      align-items: start;
+    }
+
+    .terms-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .term-item {
+      font-size: 11px;
+      color: #1a1a1a;
+    }
+
+    .term-label {
+      display: block;
+      font-weight: 700;
+      color: #1d5b9e;
+      text-transform: uppercase;
+      font-size: 10.5px;
+      margin-bottom: 1px;
+    }
+
+    .payment-box {
+      background-color: #e6f1fa;
+      padding: 12px 14px;
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: #1f1f1f;
+    }
+
+    .payment-box-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: #1d5b9e;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+
+    /* ===== Notas y Certificaciones ===== */
+    .notes-section {
+      margin-bottom: 14px;
+    }
+
+    .notes-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1d5b9e;
+      margin-bottom: 3px;
+    }
+
+    .notes-text {
+      font-size: 10px;
+      color: #333333;
+      line-height: 1.4;
+      text-align: justify;
+      margin-bottom: 10px;
+    }
+
+    /* ===== Firmas (imagen completa aux-factura2.png) ===== */
+    .signatures-image-wrap {
+      width: 100%;
+      margin-bottom: 18px;
+    }
+
+    .signatures-image {
+      display: block;
+      width: 100%;
+      height: auto;
+      object-fit: contain;
+    }
+
+    /* ===== Pie ===== */
+    .footer {
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    .footer-thanks {
+      font-size: 11px;
+      font-style: italic;
+      font-weight: 700;
+      color: #1d5b9e;
+      margin-bottom: 3px;
+    }
+
+    .footer-address {
+      font-size: 9.5px;
+      color: #777777;
+    }
+
+    @media print {
+      body {
+        padding: 14px 18px;
+      }
+      .items-table thead th,
+      .total-usd-bar,
+      .payment-box {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-page">
+    <!-- Cabecera -->
+    <div class="header">
+      <div class="company-block">
+        <img src="/aux-factura1.png" alt="Logo MercaFamily" class="company-logo" />
+        <div class="company-details">
+          <div class="company-name">MercaFamily LLC</div>
+          <div class="company-meta">Teléfono: 561-351-1023</div>
+          <div class="company-meta">Email: gmoya@joesupplyllc.com</div>
+          <div class="company-meta">1300 Corporate Center Way Wellington, FL 33414</div>
+        </div>
+      </div>
+      <div class="invoice-header-right">
+        <div class="invoice-main-title">FACTURA / INVOICE</div>
+        <div class="invoice-number-line">Invoice #: INV-C-{{factura.numero}}</div>
+        <div class="invoice-date-line">Date: {{factura.fecha}}</div>
+      </div>
+    </div>
+
+    <!-- Vendedor / Consignatario / Pagador / Usuario final -->
+    <div class="parties-grid">
+      <!-- Columna izquierda -->
+      <div>
+        <div class="section-label">VENDIDO A:</div>
+        <div class="party-bold">{{comprador.nombre}}</div>
+        <div class="party-text">Teléfono: {{comprador.telefono}}</div>
+        <div class="party-text">Email: {{comprador.email}}</div>
+        <div class="rep-label">Nombre de Representante Legal:</div>
+        <div class="rep-name">{{comprador.representante}}</div>
+
+        <div class="section-label" style="margin-top: 14px;">PAGADOR / RESPONSABLE DEL PAGO:</div>
+        <div class="payer-divider"></div>
+        <div class="small-note">
+          Pago realizado como pagador autorizado en nombre del comprador ({{comprador.nombre}}).
+        </div>
+        <div class="small-note">
+          Los detalles sobre la naturaleza de la relación con {{comprador.nombre}} estarán en un documento aparte.
+        </div>
+      </div>
+
+      <!-- Columna derecha -->
+      <div>
+        <div class="section-label">CONSIGNATARIO / IMPORTADOR DE REGISTRO:</div>
+        <div class="section-label-sub">(Para líneas de nacionalización en Cuba)</div>
+        <div class="party-bold">Maprinter</div>
+        <div class="party-text">
+          Dirección: Calle 23 No. 55 entre Infanta y P. 2do Piso, Vedado, Plaza de la Revolución, La Habana, Cuba. Código P: 10400
+        </div>
+
+        <div class="section-label" style="margin-top: 14px;">USUARIO FINAL / CLIENTE FINAL:</div>
+        <div class="party-bold">{{comprador.nombre}}</div>
+        <div class="rep-label">Nombre de Representante Legal:</div>
+        <div class="rep-name">{{comprador.representante}}</div>
+      </div>
+    </div>
+
+    <div class="centered-note">
+      Pago realizado por el comprador o por representante autorizado en nombre del comprador.
+    </div>
+
+    <!-- Tabla de productos -->
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th class="col-desc">DESCRIPTION</th>
+          <th class="col-marca">MARCA</th>
+          <th class="col-formato">FORMATO</th>
+          <th class="col-weight">WEIGHT</th>
+          <th class="col-qty">QTY</th>
+          <th class="col-price">PRICE</th>
+          <th class="col-total">TOTAL</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each factura.entradas}}
+        <tr>
+          <td class="text-left fw-bold">{{producto}}</td>
+          <td class="text-center">{{marca}}</td>
+          <td class="text-center">{{formato}}</td>
+          <td class="text-center">{{peso}}</td>
+          <td class="text-center">{{cantidad}}</td>
+          <td class="text-right">${{costo_usd_unitario}}</td>
+          <td class="text-right fw-bold">${{subtotal_usd}}</td>
+        </tr>
+        {{/each}}
+      </tbody>
+    </table>
+
+    <!-- Totales -->
+    <div class="totals-container">
+      <div class="subtotal-row">
+        <span>Subtotal:</span>
+        <span>${{factura.total_usd}}</span>
+      </div>
+      <div class="total-usd-bar">
+        <span>TOTAL (USD):</span>
+        <span>${{factura.total_usd}}</span>
+      </div>
+    </div>
+
+    <!-- Condiciones de venta y caja azul de pago -->
+    <div class="middle-grid">
+      <div class="terms-list">
+        <div class="term-item">
+          <span class="term-label">TÉRMINOS DE VENTA:</span>
+          CFR Mariel
+        </div>
+        <div class="term-item">
+          <span class="term-label">DESTINO FINAL (PAÍS DESTINO):</span>
+          Cuba
+        </div>
+        <div class="term-item">
+          <span class="term-label">FECHA ESTIMADA DE EMBARQUE:</span>
+          10/30/2026
+        </div>
+        <div class="term-item">
+          <span class="term-label">FECHA ESTIMADA DE LLEGADA:</span>
+          11/02/2026
+        </div>
+        <div class="term-item">
+          <span class="term-label">PAIS DE ORIGEN DEL PRODUCTO:</span>
+          USA
+        </div>
+        <div class="term-item">
+          <span class="term-label">PAÍS DE EXPORTACIÓN:</span>
+          USA
+        </div>
+      </div>
+
+      <div class="payment-box">
+        <div class="payment-box-title">CONDICIONES DE PAGO Y TRANSFERENCIA DE TÍTULO</div>
+        <div>
+          El pago total deberá recibirse antes de transferir título, control, liberación documental o derecho de retiro sobre la mercancía, conforme al requisito de "Pago por Adelantado" aplicable a commodities agrícolas exportadas a Cuba bajo 31 CFR § 515.533.
+        </div>
+      </div>
+    </div>
+
+    <!-- Notas y certificaciones -->
+    <div class="notes-section">
+      <div class="notes-title">Notas</div>
+      <div class="notes-text">
+        El Comprador de esta operación es la Mipyme cubana identificada en esta factura. La importadora cubana podrá aparecer como consignataria en el Bill of Lading únicamente para fines de despacho aduanal, importación y nacionalización de la mercancía en Cuba. La importadora no constituye el comprador comercial de la mercancía. El cliente final y usuario final de la mercancía es la Mipyme compradora.
+      </div>
+
+      <div class="notes-title">CERTIFICACIONES DEL COMPRADOR</div>
+      <div class="notes-text" style="margin-bottom: 0;">
+        Al firmar esta factura, el Comprador certifica y declara lo siguiente: El Comprador declara que no aparece, ni está controlado por una persona o entidad que aparezca, en listas de partes restringidas o sancionadas de OFAC, BIS o el Departamento de Estado de los Estados Unidos, incluyendo la OFAC SDN List, BIS Entity List, Denied Persons List, Unverified List y Cuba Restricted List.
+      </div>
+    </div>
+
+    <!-- Firmas: imagen completa de la sección de firmas -->
+    <div class="signatures-image-wrap">
+      <img src="/aux-factura2.png" alt="Firmas Vendedor y Comprador" class="signatures-image" />
+    </div>
+
+    <!-- Pie -->
+    <div class="footer">
+      <div class="footer-thanks">¡Gracias por su confianza! / Thank you for your business!</div>
+      <div class="footer-address">MercaFamily LLC | 1300 Corporate Center Way, Wellington, FL 33414</div>
+    </div>
+  </div>
+</body>
+</html>

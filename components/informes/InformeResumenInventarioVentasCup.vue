@@ -154,8 +154,9 @@ import { navigateTo } from 'nuxt/app';
 
 // Funcion para dar formato a los numeros
 function formatNumber(value) {
-  if (value === null || value === undefined) return '0.00';
-  const rounded = value.toFixed(2);
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return '0.00000';
+  const rounded = (numericValue / 10).toFixed(5);
   const [integerPart, decimalPart] = rounded.split('.');
   const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${formattedInteger}.${decimalPart}`;

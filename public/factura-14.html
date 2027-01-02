@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- PACTUM_INVOICE_TEMPLATE_V1 -->
+  <title>Factura - {{entidad.nombre}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #1a1a1a;
+      background-color: #ffffff;
+      padding: 26px 30px;
+      font-size: 11px;
+      line-height: 1.25;
+      position: relative;
+      min-height: 100vh;
+    }
+
+    /* Marca de agua diagonal RENOVA (por encima del documento) */
+    .watermark {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-35deg);
+      font-size: 190px;
+      font-weight: 700;
+      color: rgba(0, 0, 0, 0.10);
+      letter-spacing: 6px;
+      pointer-events: none;
+      user-select: none;
+      z-index: 50; /* por encima del contenido (invoice-page = 1) */
+      white-space: nowrap;
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    .invoice-page {
+      position: relative;
+      z-index: 1;
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    /* Título superior */
+    .invoice-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #6b1d1d;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+    }
+
+    /* Barra de metadatos: Factura n.°, Fecha, Moneda */
+    .meta-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border-top: 1px solid #b5b5b5;
+      border-bottom: 1px solid #b5b5b5;
+      margin-bottom: 8px;
+      font-size: 11px;
+    }
+
+    .meta-cell {
+      padding: 4px 8px;
+      border-right: 1px solid #b5b5b5;
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .meta-cell:last-child {
+      border-right: none;
+    }
+
+    .meta-label {
+      font-weight: 400;
+      color: #1a1a1a;
+      white-space: nowrap;
+    }
+
+    .meta-value {
+      flex: 1;
+      border-bottom: 1px solid #8c8c8c;
+      min-height: 13px;
+      padding: 0 3px;
+      font-weight: 600;
+      color: #1a1a1a;
+    }
+
+    /* Tablas de datos (Proveedor y Comprador) */
+    .info-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      table-layout: fixed;
+    }
+
+    .info-table td {
+      border: 1px solid #b5b5b5;
+      padding: 3px 7px;
+      font-size: 11px;
+      vertical-align: middle;
+    }
+
+    .info-table td.label {
+      width: 26%;
+      background-color: #e6e6e6;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    .info-table td.value {
+      width: 74%;
+      background-color: #ffffff;
+      color: #1a1a1a;
+    }
+
+    /* Tabla de mercancía */
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      table-layout: fixed;
+    }
+
+    .items-table thead th {
+      background-color: #e6e6e6;
+      border: 1px solid #b5b5b5;
+      padding: 4px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      color: #1a1a1a;
+    }
+
+    .items-table tbody td {
+      border: 1px solid #b5b5b5;
+      padding: 4px 6px;
+      font-size: 11px;
+      min-height: 20px;
+      height: 20px;
+      vertical-align: middle;
+      background-color: transparent;
+    }
+
+    .col-codigo { width: 12%; }
+    .col-mercancia { width: 38%; }
+    .col-um { width: 8%; }
+    .col-cantidad { width: 10%; }
+    .col-precio { width: 16%; }
+    .col-importe { width: 16%; }
+
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .text-left { text-align: left; }
+
+    /* Fila de relleno para mantener la altura visual del diseño */
+    .items-spacer-row td {
+      height: 22px;
+    }
+
+    .totals-row td {
+      background-color: #e6e6e6 !important;
+      font-weight: 700;
+      color: #1a1a1a;
+    }
+
+    /* Observaciones al pie */
+    .observaciones {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+
+    .obs-label {
+      font-weight: 400;
+      color: #1a1a1a;
+      white-space: nowrap;
+    }
+
+    .obs-value {
+      flex: 1;
+      border-bottom: 1px solid #8c8c8c;
+      min-height: 14px;
+      padding: 0 3px;
+      color: #1a1a1a;
+    }
+
+    @media print {
+      body {
+        padding: 14px 16px;
+      }
+      .watermark {
+        color: rgba(0, 0, 0, 0.10);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .info-table td.label,
+      .items-table thead th,
+      .totals-row td {
+        background-color: #e6e6e6 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .invoice-title {
+        color: #6b1d1d !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Marca de agua (por encima del documento) -->
+  <div class="watermark" aria-hidden="true">RENOVA</div>
+
+  <div class="invoice-page">
+    <!-- Título -->
+    <div class="invoice-title">FACTURA / {{entidad.nombre}}</div>
+
+    <!-- Barra de metadatos -->
+    <div class="meta-bar">
+      <div class="meta-cell">
+        <span class="meta-label">Factura n.°:</span>
+        <span class="meta-value">{{factura.numero}}</span>
+      </div>
+      <div class="meta-cell">
+        <span class="meta-label">Fecha:</span>
+        <span class="meta-value">{{factura.fecha}}</span>
+      </div>
+      <div class="meta-cell">
+        <span class="meta-label">Moneda:</span>
+        <span class="meta-value">{{factura.moneda}}</span>
+      </div>
+    </div>
+
+    <!-- Datos del Proveedor / Vendedor -->
+    <table class="info-table">
+      <tbody>
+        <tr>
+          <td class="label">Proveedor / Vendedor:</td>
+          <td class="value">{{entidad.nombre}}</td>
+        </tr>
+        <tr>
+          <td class="label">NIT</td>
+          <td class="value">{{entidad.codigo_nit}}</td>
+        </tr>
+        <tr>
+          <td class="label">Domicilio fiscal</td>
+          <td class="value">{{entidad.direccion}}</td>
+        </tr>
+        <tr>
+          <td class="label">WhatsApp</td>
+          <td class="value">+53 5988 0000</td>
+        </tr>
+        <tr>
+          <td class="label">Teléfonos</td>
+          <td class="value">+53 32 249080 / 247073 / 256818</td>
+        </tr>
+        <tr>
+          <td class="label">Correo</td>
+          <td class="value">{{entidad.email}}</td>
+        </tr>
+        <tr>
+          <td class="label">Código ONEI</td>
+          <td class="value">{{entidad.codigo_reo}}</td>
+        </tr>
+        <tr>
+          <td class="label">Registro mercantil</td>
+          <td class="value">Camagüey, tomo II, folio 50, hoja 25</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Datos del Comprador (dinámico desde /config/json -> datos_facturacion) -->
+    <table class="info-table">
+      <tbody>
+        <tr>
+          <td class="label">Comprador</td>
+          <td class="value">{{comprador.nombre}}</td>
+        </tr>
+        <tr>
+          <td class="label">NIE</td>
+          <td class="value">{{comprador.nie}}</td>
+        </tr>
+        <tr>
+          <td class="label">Dirección</td>
+          <td class="value">{{comprador.direccion}}</td>
+        </tr>
+        <tr>
+          <td class="label">Teléfono</td>
+          <td class="value">{{comprador.telefono}}</td>
+        </tr>
+        <tr>
+          <td class="label">Correo</td>
+          <td class="value">{{comprador.email}}</td>
+        </tr>
+        <tr>
+          <td class="label">Cuenta bancaria</td>
+          <td class="value">{{comprador.cuenta_bancaria}}</td>
+        </tr>
+        <tr>
+          <td class="label">Representante</td>
+          <td class="value">{{comprador.representante}}</td>
+        </tr>
+        <tr>
+          <td class="label">Cargo</td>
+          <td class="value">{{comprador.cargo}}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Tabla de Mercancía -->
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th class="col-codigo">Código</th>
+          <th class="col-mercancia">Mercancía</th>
+          <th class="col-um">U/M</th>
+          <th class="col-cantidad">Cantidad</th>
+          <th class="col-precio">Precio unit.</th>
+          <th class="col-importe">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each factura.entradas}}
+        <tr>
+          <td class="text-center">{{codigo}}</td>
+          <td class="text-left">{{producto}}</td>
+          <td class="text-center">{{unidad}}</td>
+          <td class="text-right">{{cantidad}}</td>
+          <td class="text-right">{{costo_unitario}}</td>
+          <td class="text-right">{{subtotal}}</td>
+        </tr>
+        {{/each}}
+        <!-- Filas de relleno para mantener proporción visual -->
+        <tr class="items-spacer-row">
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+        </tr>
+        <tr class="items-spacer-row">
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+        </tr>
+        <tr class="items-spacer-row">
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+        </tr>
+        <!-- Total solo en CUP -->
+        <tr class="totals-row">
+          <td colspan="4" class="text-right">TOTAL:</td>
+          <td colspan="2" class="text-right">{{factura.total}} CUP</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Observaciones -->
+    <div class="observaciones">
+      <span class="obs-label">Observaciones:</span>
+      <span class="obs-value">{{factura.nota}}</span>
+    </div>
+  </div>
+</body>
+</html>

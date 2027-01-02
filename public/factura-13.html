@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- PACTUM_INVOICE_TEMPLATE_V1 -->
+  <title>Factura de mercancías - {{entidad.nombre}}</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #1f1f1f;
+      background-color: #ffffff;
+      padding: 34px 38px;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .invoice-page {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    /* ===== Cabecera superior ===== */
+    .top-header {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      border: 1px solid #d9d9d9;
+      margin-bottom: 8px;
+    }
+
+    .title-box {
+      display: flex;
+      align-items: center;
+      padding: 16px 18px;
+      background: #ffffff;
+    }
+
+    .invoice-title {
+      font-size: 26px;
+      font-weight: 700;
+      color: #1f1f1f;
+      letter-spacing: -0.2px;
+    }
+
+    .meta-box {
+      background: #f3f3f3;
+      border-left: 1px solid #d9d9d9;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      font-size: 11.5px;
+      color: #1f1f1f;
+    }
+
+    .meta-row {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .meta-label {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .meta-value {
+      flex: 1;
+      border-bottom: 1px solid #8c8c8c;
+      min-height: 13px;
+      padding: 0 2px;
+      font-weight: 400;
+    }
+
+    /* ===== Bloque Proveedor ===== */
+    .provider-box {
+      display: grid;
+      grid-template-columns: 41% 59%;
+      border: 1px solid #d9d9d9;
+      margin-bottom: 8px;
+      min-height: 68px;
+    }
+
+    .provider-left {
+      padding: 10px 12px;
+      background: #ffffff;
+      border-right: 1px solid #d9d9d9;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .provider-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .provider-name {
+      font-size: 12px;
+      font-weight: 400;
+      text-transform: uppercase;
+    }
+
+    .provider-right {
+      padding: 8px 12px;
+      background: #ffffff;
+      text-align: right;
+      font-size: 11px;
+      line-height: 1.35;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* ===== Bloque Comprador ===== */
+    .buyer-box {
+      display: grid;
+      grid-template-columns: 41% 59%;
+      border: 1px solid #d9d9d9;
+      margin-bottom: 8px;
+      min-height: 98px;
+    }
+
+    .buyer-left {
+      padding: 10px 12px;
+      background: #f3f3f3;
+      border-right: 1px solid #d9d9d9;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .buyer-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .buyer-name {
+      font-size: 12px;
+      font-weight: 400;
+    }
+
+    .buyer-right {
+      padding: 8px 12px;
+      background: #ffffff;
+      font-size: 11px;
+      line-height: 1.35;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* ===== Tabla de mercancías ===== */
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 8px;
+      table-layout: fixed;
+    }
+
+    .items-table thead th {
+      background-color: #212121;
+      color: #ffffff;
+      border: 1px solid #212121;
+      padding: 5px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    .items-table tbody td {
+      border: 1px solid #d9d9d9;
+      padding: 5px 6px;
+      font-size: 11px;
+      height: 20px;
+      min-height: 20px;
+      vertical-align: middle;
+      background: #ffffff;
+    }
+
+    .col-codigo { width: 8%; }
+    .col-desc { width: 35%; }
+    .col-um { width: 7%; }
+    .col-cant-sol { width: 11%; }
+    .col-cant-ent { width: 11%; }
+    .col-punit { width: 13%; }
+    .col-importe { width: 15%; }
+
+    .text-center { text-align: center; }
+    .text-right { text-align: right; }
+    .text-left { text-align: left; }
+
+    .items-spacer-row td {
+      height: 20px;
+    }
+
+    /* ===== Pie de control ===== */
+    .footer-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border: 1px solid #d9d9d9;
+      background: #f3f3f3;
+      font-size: 11px;
+    }
+
+    .footer-cell {
+      padding: 6px 10px;
+      border-right: 1px solid #d9d9d9;
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .footer-cell:last-child {
+      border-right: none;
+    }
+
+    .footer-label {
+      font-weight: 400;
+      color: #1f1f1f;
+      white-space: nowrap;
+    }
+
+    .footer-line {
+      flex: 1;
+      border-bottom: 1px solid #8c8c8c;
+      min-height: 13px;
+      padding: 0 2px;
+    }
+
+    @media print {
+      body {
+        padding: 18px 20px;
+      }
+      .items-table thead th {
+        background-color: #212121 !important;
+        color: #ffffff !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .meta-box,
+      .buyer-left,
+      .footer-bar {
+        background-color: #f3f3f3 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-page">
+    <!-- Cabecera -->
+    <div class="top-header">
+      <div class="title-box">
+        <div class="invoice-title">Factura de mercancías:</div>
+      </div>
+      <div class="meta-box">
+        <div class="meta-row">
+          <span class="meta-label">Serie / factura:</span>
+          <span class="meta-value">{{factura.numero}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Fecha operación:</span>
+          <span class="meta-value">{{factura.fecha}}</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Moneda:</span>
+          <span class="meta-value">{{factura.moneda}}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Proveedor -->
+    <div class="provider-box">
+      <div class="provider-left">
+        <div class="provider-label">PROVEEDOR:</div>
+        <div class="provider-name">{{entidad.nombre}}</div>
+      </div>
+      <div class="provider-right">
+        <div>NIT: {{entidad.codigo_nit}}</div>
+        <div>Domicilio: {{entidad.direccion}}</div>
+        <div>Teléfono comercial: {{entidad.telefono}}</div>
+        <div>Correo: {{entidad.email}}</div>
+      </div>
+    </div>
+
+    <!-- Comprador / Destino -->
+    <div class="buyer-box">
+      <div class="buyer-left">
+        <div class="buyer-label">COMPRADOR / DESTINO</div>
+        <div class="buyer-name">{{comprador.nombre}}</div>
+      </div>
+      <div class="buyer-right">
+        <div>NIE: {{comprador.nie}}</div>
+        <div>Dirección: {{comprador.direccion}}</div>
+        <div>Teléfono: {{comprador.telefono}}</div>
+        <div>Correo: {{comprador.email}}</div>
+        <div>Cuenta bancaria: {{comprador.cuenta_bancaria}}</div>
+        <div>Representante: {{comprador.representante}}</div>
+        <div>Cargo: {{comprador.cargo}}</div>
+      </div>
+    </div>
+
+    <!-- Tabla de mercancías -->
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th class="col-codigo">Código</th>
+          <th class="col-desc">Descripción</th>
+          <th class="col-um">U/M</th>
+          <th class="col-cant-sol">Cant. solicitada</th>
+          <th class="col-cant-ent">Cant. entregada</th>
+          <th class="col-punit">P. unit.</th>
+          <th class="col-importe">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{#each factura.entradas}}
+        <tr>
+          <td class="text-center">{{codigo}}</td>
+          <td class="text-left">{{producto}}</td>
+          <td class="text-center">{{unidad}}</td>
+          <td class="text-right">{{cantidad}}</td>
+          <td class="text-right">{{cantidad}}</td>
+          <td class="text-right">{{costo_unitario}}</td>
+          <td class="text-right">{{subtotal}}</td>
+        </tr>
+        {{/each}}
+        <!-- Filas de relleno como en el formato impreso -->
+        <tr class="items-spacer-row">
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+        </tr>
+        <tr class="items-spacer-row">
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+        </tr>
+        <tr class="items-spacer-row">
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+          <td>&nbsp;</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Pie de control -->
+    <div class="footer-bar">
+      <div class="footer-cell">
+        <span class="footer-label">Control de entrega:</span>
+        <span class="footer-line">&nbsp;</span>
+      </div>
+      <div class="footer-cell">
+        <span class="footer-label">Referencia de archivo:</span>
+        <span class="footer-line">&nbsp;</span>
+      </div>
+      <div class="footer-cell">
+        <span class="footer-label">Fecha de recepción:</span>
+        <span class="footer-line">&nbsp;</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

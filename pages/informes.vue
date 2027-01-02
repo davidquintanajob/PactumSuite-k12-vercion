@@ -158,8 +158,9 @@ import * as echarts from 'echarts';
 
 // Funcion para dar formato a los numeros
 function formatNumber(value) {
-  if (value === null || value === undefined) return '0.00';
-  const rounded = value.toFixed(2);
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return '0.00000';
+  const rounded = (numericValue / 10).toFixed(5);
   const [integerPart, decimalPart] = rounded.split('.');
   const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${formattedInteger}.${decimalPart}`;
@@ -440,7 +441,10 @@ function updateLineChart() {
       type: 'value',
       name: 'CUP',
       nameLocation: 'middle',
-      nameGap: 40
+      nameGap: 40,
+      axisLabel: {
+        formatter: (value) => formatNumber(value)
+      }
     },
     dataZoom: [
       {
@@ -514,7 +518,7 @@ function updatePieChart() {
       formatter: function(params) {
         return `${params.name}<br/>
                 Ganancia: ${formatNumber(params.value)} CUP<br/>
-                Porcentaje: ${formatNumber(params.percent)}%`;
+                Porcentaje: ${Number(params.percent).toFixed(1)}%`;
       }
     },
     legend: {
