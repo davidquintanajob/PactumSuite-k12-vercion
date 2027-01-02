@@ -217,6 +217,19 @@
     .text-right { text-align: right; }
     .text-left { text-align: left; }
 
+    /* Numeración consecutiva automática de filas */
+    .items-table tbody {
+      counter-reset: row-counter;
+    }
+
+    .items-table tbody tr.item-row {
+      counter-increment: row-counter;
+    }
+
+    .items-table tbody tr.item-row td.no-cell::before {
+      content: counter(row-counter);
+    }
+
     .items-spacer-row td {
       height: 260px;
       border-top: none;
@@ -420,11 +433,11 @@
         </div>
         <div class="meta-row">
           <span class="meta-label">Condición de Pago :</span>
-          <span class="meta-value">{{factura.condicion_pago}}</span>
+          <span class="meta-value">Pago en el Exterior</span>
         </div>
         <div class="meta-row">
           <span class="meta-label">Fecha Vencimiento :</span>
-          <span class="meta-value">{{factura.fecha_vencimiento}}</span>
+          <span class="meta-value">{{factura.fecha}}</span>
         </div>
         <div class="meta-row">
           <span class="meta-label">Sol.Importación :</span>
@@ -437,23 +450,23 @@
       </div>
     </div>
 
-    <!-- Comprador -->
+    <!-- Comprador (dinámico desde /config/json -> datos_facturacion) -->
     <div class="buyer-box">
       <div class="buyer-title">Comprador:</div>
       <div class="buyer-grid">
         <div class="buyer-left">
-          <span class="buyer-label">Contacto:</span>
-          <span>{{comprador.representante}}</span>
-
           <span class="buyer-label">Nombre:</span>
           <span>{{comprador.nombre}}</span>
 
           <span class="buyer-label">Dirección:</span>
           <span>{{comprador.direccion}}</span>
+
+          <span class="buyer-label">Teléfono:</span>
+          <span>{{comprador.telefono}}</span>
         </div>
         <div class="buyer-right">
           <div><span class="buyer-label">Nit:</span> {{comprador.nie}}</div>
-          <div><span class="buyer-label">Ctto:</span> {{factura.contrato}}</div>
+          <div><span class="buyer-label">Cuenta bancaria:</span> {{comprador.cuenta_bancaria}}</div>
         </div>
       </div>
       <div class="buyer-country">Cuba</div>
@@ -475,10 +488,10 @@
       </thead>
       <tbody>
         {{#each factura.entradas}}
-        <tr>
-          <td class="text-center">{{codigo}}</td>
+        <tr class="item-row">
+          <td class="text-center no-cell"></td>
+          <td class="text-left">{{codigo}}</td>
           <td class="text-left">{{producto}}</td>
-          <td class="text-left"></td>
           <td class="text-center">{{unidad}}</td>
           <td class="text-right">{{cantidad}}</td>
           <td class="text-right">{{costo_usd_unitario}}</td>
@@ -530,7 +543,7 @@
           <span class="totals-value">{{factura.total}} CUP</span>
         </div>
         <div class="totals-row totals-highlight">
-          <span class="totals-label">Pago directo al porveedor:</span>
+          <span class="totals-label">Pago directo al proveedor:</span>
           <span class="totals-value">{{factura.total_usd}} USD</span>
         </div>
         <div class="totals-row totals-highlight">
@@ -576,8 +589,8 @@
             <div class="sig-line">&nbsp;</div>
           </td>
           <td>
-            <div><strong>Nombre:</strong> {{comprador.representante}}</div>
-            <div><strong>Cargo:</strong> {{comprador.cargo}}</div>
+            <div><strong>Nombre:</strong> {{comprador.nombre}}</div>
+            <div><strong>Cargo:</strong></div>
             <div><strong>Fecha:</strong> {{factura.fecha}}</div>
             <div><strong>Firma:</strong></div>
             <div class="sig-line">&nbsp;</div>

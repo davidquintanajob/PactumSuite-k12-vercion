@@ -91,7 +91,8 @@
             </td>
             <td v-if="actions" class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
               <div class="flex justify-end space-x-2">
-                <div v-for="action in actions" :key="action.name">
+                <template v-for="action in actions" :key="action.name">
+                <div v-if="!action.visible || action.visible(item)">
                   <!-- If action provides buttonClass, render a styled button -->
                   <button
                     v-if="action.buttonClass"
@@ -113,6 +114,7 @@
                     <span v-if="!action.iconOnly">{{ action.name }}</span>
                   </button>
                 </div>
+                </template>
               </div>
             </td>
           </tr>

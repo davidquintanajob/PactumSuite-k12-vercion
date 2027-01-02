@@ -317,8 +317,9 @@ async function checkEntityTemplate(entityId) {
 
           // 1. Marcadores de plantilla de factura
           const hasInvoiceMarkers =
-            text.includes('{{') &&
-            (text.includes('{{entidad.') || text.includes('{{factura.'));
+            text.includes('<!-- PACTUM_INVOICE_TEMPLATE_V1 -->') ||
+            (text.includes('{{') &&
+            (text.includes('{{entidad.') || text.includes('{{factura.')));
 
           // 2. Marcadores típicos de shell SPA (fallback de index.html)
           const looksLikeSPAShell =
@@ -762,6 +763,62 @@ function formatInvoiceAmount(value) {
   return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
 }
 
+// Convierte las imágenes locales referenciadas en la plantilla (ej. /aux-factura1.png)
+// a data URLs para que puedan mostrarse dentro del iframe con sandbox="" y
+// bajo la CSP restrictiva del compilador.
+async function inlineTemplateImages(html) {
+  if (!html) return html;
+
+  const imgSrcRegex = /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  const urls = new Set();
+  let match;
+  while ((match = imgSrcRegex.exec(html)) !== null) {
+    const src = (match[1] || '').trim();
+    if (!src || src.startsWith('data:') || src.startsWith('blob:')) continue;
+    urls.add(src);
+  }
+  if (!urls.size) return html;
+
+  const replacements = new Map();
+
+  await Promise.all([...urls].map(async (src) => {
+    try {
+      const resolvedUrl = new URL(src, window.location.origin).href;
+      const res = await fetch(resolvedUrl, { cache: 'force-cache' });
+      if (!res.ok) {
+        console.warn('No se pudo cargar la imagen de plantilla:', src, res.status);
+        return;
+      }
+      const blob = await res.blob();
+      if (!blob.type || !blob.type.startsWith('image/')) {
+        console.warn('El recurso no es una imagen:', src, blob.type);
+        return;
+      }
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+        reader.readAsDataURL(blob);
+      });
+      replacements.set(src, dataUrl);
+    } catch (e) {
+      console.warn('Error al incrustar imagen de plantilla:', src, e);
+    }
+  }));
+
+  if (!replacements.size) return html;
+
+  return html.replace(
+    /(<img\b[^>]*?\bsrc\s*=\s*["'])([^"']+)(["'][^>]*>)/gi,
+    (full, pre, src, post) => {
+      const trimmed = String(src || '').trim();
+      return replacements.has(trimmed)
+        ? `${pre}${replacements.get(trimmed)}${post}`
+        : full;
+    }
+  );
+}
+
 // Compila la plantilla con una entrada de ejemplo (para previsualización).
 function compilePreviewInvoice(template, entity) {
   const sampleDate = new Date();
@@ -857,7 +914,10 @@ function compilePreviewInvoice(template, entity) {
     return value == null ? '' : escapeInvoiceHtml(value);
   });
 
-  const imageSources = ['data:', 'blob:'].join(' ');
+  const origin = (typeof window !== 'undefined' && window.location && window.location.origin)
+    ? window.location.origin
+    : '';
+  const imageSources = ["'self'", 'data:', 'blob:', origin].filter(Boolean).join(' ');
   const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${imageSources}; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">`;
   if (/<head(?:\s[^>]*)?>/i.test(populatedHtml)) {
     return populatedHtml.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${policy}`);
@@ -900,7 +960,10 @@ async function previewInvoice(entity) {
       throw new Error(`La plantilla ${templateUrl} está vacía.`);
     }
 
-    invoicePreviewHtml.value = compilePreviewInvoice(template, entity);
+    // Incrustar imágenes locales como data URLs para que se vean en el iframe
+    const inlinedTemplate = await inlineTemplateImages(template);
+
+    invoicePreviewHtml.value = compilePreviewInvoice(inlinedTemplate, entity);
     invoicePreviewTitle.value = `${entity.nombre || 'Entidad'} · Previsualización con entrada de ejemplo`;
     errorBanner.value = null;
   } catch (error) {

@@ -357,6 +357,7 @@
     <VentaModalSell v-model="showSellModal" :mode="modalMode" :initialData="modalInitialData" @submit="handleNewVentas" @open-comprobante="openComprobanteFromModal" />
     <VentaComprobante v-model="showComprobante" :data="comprobanteData" />
     <VentaFacturaModal v-model="showFactura" :venta="facturaData" />
+    <GarantiaModal v-model="showGarantia" :venta="garantiaData" />
   </div>
 </template>
 
@@ -370,6 +371,7 @@ import VentaModal from '@/components/VentaModal.vue';
 import VentaModalSell from '@/components/VentaModalSell.vue';
 import VentaComprobante from '@/components/VentaComprobante.vue';
 import VentaFacturaModal from '@/components/VentaFacturaModal.vue';
+import GarantiaModal from '@/components/GarantiaModal.vue';
 import { ref, onMounted, h, computed } from 'vue';
 import * as XLSX from 'xlsx';
 
@@ -475,6 +477,8 @@ const showComprobante = ref(false);
 const comprobanteData = ref(null);
 const showFactura = ref(false);
 const facturaData = ref(null);
+const showGarantia = ref(false);
+const garantiaData = ref(null);
 const showSalesReport = ref(false);
 const isLoadingSalesReport = ref(false);
 const isGeneratingSalesPdf = ref(false);
@@ -563,6 +567,24 @@ const ventasColumns = computed(() => {
 });
 
 const ventasActions = [
+  {
+    name: 'Garantía',
+    icon: {
+      render() {
+        return h('svg', { xmlns: 'http://www.w3.org/2000/svg', class: 'h-5 w-5', fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor' }, [
+          h('path', { 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-width': '2', d: 'M9 12l2 2 4-4m5-3v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V7l8-4 8 4z' })
+        ])
+      }
+    },
+    buttonClass: 'px-3 py-1 bg-amber-600 text-white rounded-md hover:bg-amber-700',
+    visible: (item) => getGuaranteedSales(item?.rawItem || item).length > 0,
+    handler: async (item) => {
+      const data = await getSaleDataForAction(item);
+      if (!data) return;
+      garantiaData.value = data;
+      showGarantia.value = true;
+    }
+  },
   // Comprobante de venta
   {
     name: 'Comprobante',
@@ -634,6 +656,27 @@ const ventasActions = [
     }
   }
 ];
+
+function getSaleLines(sale) {
+  if (!sale) return [];
+  if (Array.isArray(sale)) return sale;
+  for (const key of ['ventas', 'items', 'lista', 'detalles', 'listaVenta', 'lista_venta']) {
+    if (Array.isArray(sale[key])) return sale[key];
+  }
+  return sale.producto || sale.producto_detalle ? [sale] : [];
+}
+
+function getGuaranteedSales(sale) {
+  return getSaleLines(sale).filter((line) => {
+    let product = line?.producto || line?.producto_detalle || line?.producto_obj;
+    if (typeof product === 'string') {
+      try { product = JSON.parse(product); } catch (error) { product = null; }
+    }
+    const warrantyDays = line?.garantia_dias ?? line?.garantiaDias ?? line?.garantia
+      ?? product?.garantia_dias ?? product?.garantiaDias ?? product?.garantia;
+    return Number.isFinite(Number(warrantyDays)) && Number(warrantyDays) > 0;
+  });
+}
 
 async function getSaleDataForAction(item) {
   const raw = item?.rawItem || item || {};
